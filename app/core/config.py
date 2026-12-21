@@ -1,0 +1,64 @@
+"""Application settings.
+
+WHY pydantic-settings: every env var is typed and validated once at startup,
+so the rest of the code never calls os.environ directly. Variable names mirror
+.env.example exactly (case-insensitive match).
+"""
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    # extra="ignore": platform env vars (e.g. VERCEL_*) must not break startup.
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    # Database (Neon). Pooled host for the app, direct host for migrations.
+    database_url: str = ""
+    migration_database_url: str = ""
+
+    # Auth
+    session_secret: str = ""
+    session_cookie_name: str = "twiggy_session"
+    session_max_age_hours: int = 168
+
+    # Public URL
+    public_base_url: str = "http://localhost:8000"
+
+    # LLM providers (blank until L4)
+    groq_api_key: str = ""
+    groq_base_url: str = "https://api.groq.com/openai/v1"
+    gemini_api_key: str = ""
+    gemini_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+    openrouter_api_key: str = ""
+    openrouter_base_url: str = "https://openrouter.ai/api/v1"
+    llm_chain: str = ""
+    llm_temperature: float = 0
+    llm_max_tool_steps: int = 8
+
+    # Commerce rules
+    hours_policy: str = "advisory"
+    last_order_buffer_min: int = 15
+    sim_speed: float = 1
+    confirmation_ttl_min: int = 10
+    high_value_threshold: int = 2000
+
+    # ETA model
+    eta_speed_kmph: float = 20
+    eta_road_factor: float = 1.3
+    eta_handover_min: int = 5
+
+    # Eval token endpoint
+    eval_token_ttl_hours: int = 24
+    eval_token_rate_limit_per_min: int = 30
+
+    # Misc
+    app_env: str = "development"
+    log_level: str = "INFO"
+
+
+@lru_cache
+def get_settings() -> Settings:
+    """Cached so .env is parsed once per process."""
+    return Settings()
