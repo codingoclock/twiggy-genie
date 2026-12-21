@@ -11,6 +11,7 @@ WHY NullPool + prepare_threshold=None:
 """
 
 from collections.abc import Iterator
+from functools import lru_cache
 
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
@@ -18,18 +19,25 @@ from sqlalchemy.pool import NullPool
 
 from app.core.config import get_settings
 
-engine = create_engine(
-    get_settings().database_url,
-    poolclass=NullPool,
-    connect_args={"prepare_threshold": None},
-)
 
-SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+@lru_cache
+def get_sessionmaker() -> sessionmaker[Session]:
+    """Build the engine on first use, not at import time.
+
+    WHY lazy: importing this module must not need DATABASE_URL, so tests and CI
+    (which have no .env) can import the app and override get_db.
+    """
+    engine = create_engine(
+        get_settings().database_url,
+        poolclass=NullPool,
+        connect_args={"prepare_threshold": None},
+    )
+    return sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 
 def get_db() -> Iterator[Session]:
     """FastAPI dependency: one session per request, always closed."""
-    db = SessionLocal()
+    db = get_sessionmaker()()
     try:
         yield db
     finally:
