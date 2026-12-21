@@ -1,0 +1,11 @@
+body {
+  font-family: system-ui, sans-serif;
+  margin: 0;
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  background: #fff8f0;
+  color: #2b2b2b;
+}
+main { text-align: center; }
+h1 { color: #e8590c; }
