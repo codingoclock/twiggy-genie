@@ -6,7 +6,7 @@ with bearer-token auth and eight tools, and "Genie", a streaming web chat agent 
 same tools. Stack: FastAPI, Neon Postgres, Vercel.
 
 ## Live link
-_Coming after first deploy._
+https://twiggy-genie-sooty-mu.vercel.app (health: `/api/health`)
 
 ## Architecture
 See [ARCHITECTURE.md](ARCHITECTURE.md) (coming).
