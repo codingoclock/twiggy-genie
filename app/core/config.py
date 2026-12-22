@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     database_url: str = ""
     migration_database_url: str = ""
 
+    # Test database (a Neon branch named 'test'; never the production branch)
+    test_database_url: str = ""
+
     # Auth
     session_secret: str = ""
     session_cookie_name: str = "twiggy_session"
@@ -52,6 +55,9 @@ class Settings(BaseSettings):
     # Eval token endpoint
     eval_token_ttl_hours: int = 24
     eval_token_rate_limit_per_min: int = 30
+
+    # Seeding: password for the 3 demo users (blank = skip them)
+    demo_user_password: str = ""
 
     # Misc
     app_env: str = "development"
