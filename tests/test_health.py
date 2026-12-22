@@ -20,6 +20,7 @@ def test_health_ok(client: TestClient) -> None:
     assert r.status_code == 200
     body = r.json()
     assert body["status"] == "ok" and body["db"] == "ok"
+    assert isinstance(body["db_ms"], int) and body["db_ms"] >= 0
     assert body["time_ist"].endswith("+05:30")
     assert body["version"]
 
