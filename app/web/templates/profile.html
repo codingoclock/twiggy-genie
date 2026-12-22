@@ -1,0 +1,45 @@
+{% extends "base.html" %}
+{% block title %}Profile · Twiggy Genie{% endblock %}
+{% block content %}
+<h1>Hi, {{ user.name }}</h1>
+<p class="muted">{{ user.email }}</p>
+{% if error %}<p class="error">{{ error }}</p>{% endif %}
+{% if message %}<p class="ok">{{ message }}</p>{% endif %}
+
+<h2>Your preferences</h2>
+<form method="post" action="/profile">
+  {% set form = {'name': user.name, 'city': user.city, 'address_text': user.address_text, 'diet': user.diet, 'allergens': user.allergens, 'default_budget': user.default_budget} %}
+  {% include "_profile_fields.html" %}
+  <button type="submit">Save</button>
+</form>
+
+<h2>Connect an AI assistant (MCP)</h2>
+<p>MCP server URL: <code id="mcp-url">{{ mcp_url }}</code></p>
+{% if new_token %}
+<div class="token-box">
+  <p><strong>Copy your token now. It will not be shown again.</strong></p>
+  <code id="new-token">{{ new_token }}</code>
+  <button type="button" data-copy="#new-token">Copy</button>
+</div>
+{% endif %}
+<form method="post" action="/profile/tokens" class="inline">
+  <label>Label <input name="label" placeholder="e.g. Claude Desktop" maxlength="60" /></label>
+  <button type="submit">Create token (valid 90 days)</button>
+</form>
+{% if tokens %}
+<table>
+  <tr><th>Prefix</th><th>Label</th><th>Created</th><th>Last used</th><th></th></tr>
+  {% for t in tokens %}
+  <tr>
+    <td><code>{{ t.token_prefix }}…</code></td>
+    <td>{{ t.label }}</td>
+    <td>{{ t.created_at.strftime('%d %b %Y') }}</td>
+    <td>{{ t.last_used_at.strftime('%d %b %Y %H:%M') if t.last_used_at else 'never' }}</td>
+    <td><form method="post" action="/profile/tokens/{{ t.id }}/revoke"><button type="submit">Revoke</button></form></td>
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
+
+<form method="post" action="/logout"><button type="submit" class="secondary">Log out</button></form>
+{% endblock %}

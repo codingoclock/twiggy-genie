@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{% block title %}Twiggy Genie{% endblock %}</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <header class="nav">
+      <a class="brand" href="/">Twiggy Genie</a>
+      <nav>
+        <a href="/profile">Profile</a>
+        <a href="/login">Log in</a>
+        <a href="/signup">Sign up</a>
+      </nav>
+    </header>
+    <main class="card">{% block content %}{% endblock %}</main>
+    <script src="/static/app.js"></script>
+  </body>
+</html>

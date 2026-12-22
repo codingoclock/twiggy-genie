@@ -1,0 +1,22 @@
+{# Shared by signup and profile. Expects `form` (dict) with current values. #}
+<label>Name <input name="name" value="{{ form.name or '' }}" required /></label>
+<label>City
+  <select name="city" required>
+    {% for c in cities %}<option value="{{ c }}" {{ 'selected' if form.city == c }}>{{ c }}</option>{% endfor %}
+  </select>
+</label>
+<label>Address <input name="address_text" value="{{ form.address_text or '' }}" required /></label>
+<label>Diet
+  <select name="diet" required>
+    {% for d, label in [('veg','Vegetarian'),('eggetarian','Eggetarian'),('jain','Jain'),('nonveg','Non-vegetarian')] %}
+    <option value="{{ d }}" {{ 'selected' if form.diet == d }}>{{ label }}</option>
+    {% endfor %}
+  </select>
+</label>
+<fieldset>
+  <legend>Allergens</legend>
+  {% for a in allergen_choices %}
+  <label class="check"><input type="checkbox" name="allergens" value="{{ a }}" {{ 'checked' if a in (form.allergens or []) }} /> {{ a }}</label>
+  {% endfor %}
+</fieldset>
+<label>Default budget (₹, optional) <input name="default_budget" inputmode="numeric" value="{{ form.default_budget if form.default_budget is not none else '' }}" /></label>
