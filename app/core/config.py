@@ -41,16 +41,20 @@ class Settings(BaseSettings):
     llm_max_tool_steps: int = 8
 
     # Commerce rules
-    hours_policy: str = "advisory"
+    hours_policy: str = "advisory"  # advisory | strict
     last_order_buffer_min: int = 15
-    sim_speed: float = 1
+    sim_speed: float = 6  # simulated minutes per real minute
     confirmation_ttl_min: int = 10
     high_value_threshold: int = 2000
+    delivery_fee_flat: int = 25
+    cross_city_policy: str = "warn"  # warn | strict
+    cart_max_qty_per_item: int = 20
+    search_default_limit: int = 10
 
     # ETA model
-    eta_speed_kmph: float = 20
+    eta_speed_kmph: float = 30
     eta_road_factor: float = 1.3
-    eta_handover_min: int = 5
+    eta_handover_min: int = 3
 
     # Eval token endpoint
     eval_token_ttl_hours: int = 24

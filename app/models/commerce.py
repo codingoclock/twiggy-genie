@@ -25,12 +25,15 @@ class Cart(Base):
     """One active cart per user (UNIQUE user_id)."""
 
     __tablename__ = "carts"
+    __table_args__ = (CheckConstraint("max_total > 0", name="ck_carts_max_total"),)
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), unique=True
     )
     restaurant_id: Mapped[str | None] = mapped_column(ForeignKey("restaurants.id"))
+    # Budget the user asked for on THIS cart. A HARD limit: total (incl. fee) may never exceed it.
+    max_total: Mapped[int | None] = mapped_column(Integer)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
@@ -78,7 +81,10 @@ class Order(Base):
     restaurant_id: Mapped[str] = mapped_column(ForeignKey("restaurants.id"))
     preview_id: Mapped[str] = mapped_column(ForeignKey("order_previews.id"), unique=True)
     items: Mapped[Any] = mapped_column(JSONB)
+    subtotal: Mapped[int] = mapped_column(Integer, server_default="0")
+    delivery_fee: Mapped[int] = mapped_column(Integer, server_default="0")
     total: Mapped[int] = mapped_column(Integer)
+    warnings: Mapped[Any] = mapped_column(JSONB, server_default="[]", default=list)
     address_snapshot: Mapped[Any] = mapped_column(JSONB)
     eta_minutes: Mapped[int] = mapped_column(Integer)
     placed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
