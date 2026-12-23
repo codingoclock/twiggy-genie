@@ -27,6 +27,7 @@ STATUS = {
     "HIGH_VALUE_ACK_REQUIRED": 409,
     "OVER_BUDGET_ACK_REQUIRED": 409,
     "CANCEL_NOT_ALLOWED": 409,
+    "UNAUTHENTICATED": 401,
 }
 
 # Violations of these are written to audit_events as 'guardrail_block'.

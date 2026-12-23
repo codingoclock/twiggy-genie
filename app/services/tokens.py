@@ -32,6 +32,28 @@ def create_token(
     return plain, row
 
 
+def parse_bearer(header_value: str | None) -> str | None:
+    """Pull the token out of an 'Authorization: Bearer <token>' header value, else None.
+
+    ONE parser for REST and MCP, so the two doors can never disagree about what a
+    valid-looking header is.
+    """
+    scheme, _, value = (header_value or "").partition(" ")
+    if scheme.lower() == "bearer" and value.strip():
+        return value.strip()
+    return None
+
+
+def authenticate_bearer(db: Session, header_value: str | None, now: datetime) -> User | None:
+    """Authorization header value -> the user it belongs to, or None for ANY failure.
+
+    Missing header, wrong scheme, unknown / revoked / expired token all return the same
+    None, so callers cannot (and need not) tell why.
+    """
+    token = parse_bearer(header_value)
+    return find_user_for_token(db, token, now) if token else None
+
+
 def find_user_for_token(db: Session, plain: str, now: datetime) -> User | None:
     """Return the user owning a live token, or None (unknown, revoked or expired)."""
     row = db.scalar(

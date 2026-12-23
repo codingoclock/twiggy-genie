@@ -3,9 +3,12 @@
 import re
 from dataclasses import dataclass
 
+from app.models import User
+from app.schemas.commerce import ProfileOut
 from app.services.allergens import normalize_allergens
 from app.services.cities import normalize_city
 from app.services.diet import normalize_diet
+from app.services.guardrails import unverifiable_allergens
 
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -46,4 +49,17 @@ def parse_profile(
         diet=normalize_diet(diet),
         allergens=canonical,
         default_budget=default_budget,
+    )
+
+
+def profile_out(user: User) -> ProfileOut:
+    """The user's constraints as a response model (used by the MCP get_profile tool)."""
+    return ProfileOut(
+        name=user.name,
+        diet=user.diet,
+        allergens=list(user.allergens),
+        unverifiable_allergens=unverifiable_allergens(user),
+        city=user.city,
+        delivery_address=user.address_text,
+        default_budget=user.default_budget,
     )

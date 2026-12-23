@@ -15,7 +15,7 @@ from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.security import verify_session
 from app.models import User
-from app.services.tokens import find_user_for_token
+from app.services.tokens import authenticate_bearer
 
 
 def utc_now() -> datetime:
@@ -30,17 +30,9 @@ def _unauthorized() -> HTTPException:
     )
 
 
-def _bearer_token(request: Request) -> str | None:
-    header = request.headers.get("authorization", "")
-    scheme, _, value = header.partition(" ")
-    if scheme.lower() == "bearer" and value.strip():
-        return value.strip()
-    return None
-
-
 def get_user_from_bearer(request: Request, db: Annotated[Session, Depends(get_db)]) -> User:
-    token = _bearer_token(request)
-    user = find_user_for_token(db, token, utc_now()) if token else None
+    """REST door. The MCP door (app/mcp/auth.py) calls the same authenticate_bearer."""
+    user = authenticate_bearer(db, request.headers.get("authorization"), utc_now())
     if user is None:
         raise _unauthorized()
     return user

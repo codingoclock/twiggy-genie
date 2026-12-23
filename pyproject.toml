@@ -16,6 +16,7 @@ dependencies = [
     "bcrypt>=5.1.0",
     "itsdangerous>=2.2.0",
     "python-multipart>=0.0.37",
+    "mcp>=2,<3",
 ]
 
 [dependency-groups]
@@ -25,6 +26,7 @@ dev = [
     "ruff>=0.6",
     "mypy>=1.11",
     "pre-commit>=3.8",
+    "jsonschema>=4.26.0",
 ]
 
 [tool.ruff]
