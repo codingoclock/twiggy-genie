@@ -8,6 +8,7 @@
 
 import os
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from urllib.parse import urlsplit
 
 # Settings are read once and cached, so set deterministic test values BEFORE importing app code.
@@ -19,6 +20,22 @@ os.environ["SESSION_COOKIE_NAME"] = "twiggy_session"
 os.environ["SESSION_MAX_AGE_HOURS"] = "168"
 os.environ["EVAL_TOKEN_RATE_LIMIT_PER_MIN"] = "30"
 os.environ["EVAL_TOKEN_TTL_HOURS"] = "24"
+# Commerce settings pinned so tests don't depend on a developer's .env.
+for _k, _v in {
+    "ETA_SPEED_KMPH": "30",
+    "ETA_ROAD_FACTOR": "1.3",
+    "ETA_HANDOVER_MIN": "3",
+    "DELIVERY_FEE_FLAT": "25",
+    "SIM_SPEED": "6",
+    "CROSS_CITY_POLICY": "warn",
+    "HOURS_POLICY": "advisory",
+    "LAST_ORDER_BUFFER_MIN": "15",
+    "CONFIRMATION_TTL_MIN": "10",
+    "HIGH_VALUE_THRESHOLD": "2000",
+    "CART_MAX_QTY_PER_ITEM": "20",
+    "SEARCH_DEFAULT_LIMIT": "10",
+}.items():
+    os.environ[_k] = _v
 
 import pytest  # noqa: E402
 from alembic import command  # noqa: E402
@@ -27,12 +44,15 @@ from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy import Engine, create_engine, text  # noqa: E402
 from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
 
+from app.api.deps import utc_now  # noqa: E402
 from app.core.config import get_settings  # noqa: E402
 from app.core.db import get_db  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import City, Dish, Restaurant  # noqa: E402
+from tests.catalog import seed_catalog  # noqa: E402
 
 GOOD_ORIGIN = "http://localhost:8000"
+# Monday 21 Dec 2026, 12:00 in India (06:30 UTC). Every commerce test uses this instant.
+FROZEN_NOW = datetime(2026, 12, 21, 6, 30, tzinfo=UTC)
 
 
 def _sqlalchemy_url(url: str) -> str:
@@ -81,49 +101,10 @@ def engine() -> Iterator[Engine]:
 
 
 def _seed_small_catalog(eng: Engine) -> None:
-    """A tiny fixed catalog (NOT the full seed). Kept across tests; not user-owned."""
+    """The fixed test catalog (see tests/catalog.py). Not user-owned, kept across tests."""
     with Session(eng) as s, s.begin():
         s.execute(text("TRUNCATE restaurants, cities RESTART IDENTITY CASCADE"))
-        for name, lat, lng in [
-            ("Bengaluru", 12.97, 77.59),
-            ("Mumbai", 19.06, 72.88),
-            ("Delhi", 28.62, 77.21),
-            ("Hyderabad", 17.39, 78.48),
-            ("Chennai", 13.07, 80.27),
-            ("Pune", 18.51, 73.87),
-        ]:
-            s.add(City(name=name, lat=lat, lng=lng))
-        s.flush()
-        s.add(
-            Restaurant(
-                id="R001",
-                name="Test Cafe",
-                city="Bengaluru",
-                cuisine="South Indian",
-                description="plain text",
-                lat=12.97,
-                lng=77.59,
-                rating=4.5,
-                open_hours="10:00-23:00",
-                is_open=True,
-                price_band=2,
-            )
-        )
-        s.flush()
-        s.add(
-            Dish(
-                id="D0001",
-                restaurant_id="R001",
-                name="Dosa",
-                veg_type="veg",
-                jain_friendly=False,
-                spice_level=2,
-                allergens=[],
-                price=120,
-                prep_minutes=10,
-                rating=4.2,
-            )
-        )
+        seed_catalog(s)
 
 
 @pytest.fixture(autouse=True)
@@ -143,8 +124,20 @@ def db(engine: Engine) -> Iterator[Session]:
         yield session
 
 
+class Clock:
+    """Mutable frozen clock: tests move `now` forward to test expiry and order progress."""
+
+    now = FROZEN_NOW
+
+
 @pytest.fixture
-def db_client(engine: Engine) -> Iterator[TestClient]:
+def clock() -> Clock:
+    Clock.now = FROZEN_NOW
+    return Clock()
+
+
+@pytest.fixture
+def db_client(engine: Engine, clock: Clock) -> Iterator[TestClient]:
     """TestClient whose requests use the real test database."""
     factory = sessionmaker(bind=engine, expire_on_commit=False)
 
@@ -153,6 +146,7 @@ def db_client(engine: Engine) -> Iterator[TestClient]:
             yield session
 
     app.dependency_overrides[get_db] = override
+    app.dependency_overrides[utc_now] = lambda: clock.now
     with TestClient(app, headers={"Origin": GOOD_ORIGIN}) as c:
         yield c
     app.dependency_overrides.clear()

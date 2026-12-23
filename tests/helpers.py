@@ -21,18 +21,28 @@ SIGNUP_FORM = {
 }
 
 
-def make_user(db: Session, email: str = "u@example.com", diet: str = "veg") -> User:
+def make_user(
+    db: Session,
+    email: str = "u@example.com",
+    diet: str = "veg",
+    allergens: list[str] | None = None,
+    city: str = "Bengaluru",
+    default_budget: int | None = None,
+) -> User:
+    """A user at the city centre (Bengaluru 12.97, 77.59; anything else uses Mumbai's)."""
+    lat, lng = (12.97, 77.59) if city == "Bengaluru" else (19.06, 72.88)
     user = User(
         id=uuid.uuid4(),
         email=email,
         password_hash=None,
         name="T",
-        city="Bengaluru",
-        address_text="x",
-        lat=12.9,
-        lng=77.5,
+        city=city,
+        address_text="12 Test Street",
+        lat=lat,
+        lng=lng,
         diet=diet,
-        allergens=[],
+        allergens=allergens or [],
+        default_budget=default_budget,
     )
     db.add(user)
     db.commit()
