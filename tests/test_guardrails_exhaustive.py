@@ -8,10 +8,18 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
 from app.services.allergens import CANONICAL
 from app.services.guardrails import ALLERGEN_CONFLICT, DIET_CONFLICT, check_dish_for_user
 
-DISHES = json.loads((Path(__file__).parent.parent / "data" / "dishes.json").read_text())
+DISHES_FILE = Path(__file__).parent.parent / "data" / "dishes.json"
+
+# data/ is git-ignored (it holds the organisers' dataset), so CI does not have it.
+# WHY skip instead of fail: the test needs the real 3,000 dishes; locally it always runs.
+pytestmark = pytest.mark.skipif(not DISHES_FILE.exists(), reason="data/dishes.json not in repo")
+
+DISHES = json.loads(DISHES_FILE.read_text()) if DISHES_FILE.exists() else []
 
 
 def oracle_diet_ok(diet: str, d: dict) -> bool:
