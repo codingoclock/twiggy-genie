@@ -173,6 +173,15 @@ def mcp_url(engine: Engine, clock: Clock, monkeypatch: pytest.MonkeyPatch) -> It
     monkeypatch.setattr(mcp_auth, "get_sessionmaker", lambda: factory)
     monkeypatch.setattr(mcp_runtime, "now", lambda: clock.now)
 
+    # Non-MCP routes (e.g. /api/health) must also use the TEST database. Without this they
+    # build an engine from DATABASE_URL: CI has none (500), and a laptop's .env would point
+    # the test at the production database.
+    def override() -> Iterator[Session]:
+        with factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = override
+
     config = uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning")
     server = uvicorn.Server(config)
     thread = threading.Thread(target=server.run, daemon=True)
@@ -185,3 +194,4 @@ def mcp_url(engine: Engine, clock: Clock, monkeypatch: pytest.MonkeyPatch) -> It
     yield f"http://127.0.0.1:{port}"
     server.should_exit = True
     thread.join(timeout=10)
+    app.dependency_overrides.clear()
