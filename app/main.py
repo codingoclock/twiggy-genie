@@ -3,10 +3,11 @@
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api import eval_token, health, me
+from app.api import commerce, eval_token, health, me
+from app.services.errors import DomainError
 from app.web import pages
 from app.web.templating import templates
 
@@ -16,7 +17,16 @@ app = FastAPI(title="Twiggy Genie")
 app.include_router(health.router)
 app.include_router(me.router)
 app.include_router(eval_token.router)
+app.include_router(commerce.router)
 app.include_router(pages.router)
+
+
+@app.exception_handler(DomainError)
+def domain_error_handler(_request: Request, exc: DomainError) -> JSONResponse:
+    """Every business-rule failure becomes {"error": {code, message, details}}."""
+    return JSONResponse(exc.to_dict(), status_code=exc.http_status)
+
+
 app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
 
 
