@@ -2,7 +2,7 @@
 
 Twiggy Genie is a food-ordering system built for India AI Open (Round 2). It has a commerce API
 (restaurants, menus, carts, orders, an order-status simulator), a remote MCP server at `/mcp`
-with bearer-token auth and eight tools, and "Genie", a streaming web chat agent that uses those
+with bearer-token auth and twelve tools (the eight required plus four helpers), and "Genie", a streaming web chat agent that uses those
 same tools. Stack: FastAPI, Neon Postgres, Vercel.
 
 ## Live link
@@ -14,6 +14,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) (coming).
 ## Setup
 ```bash
 uv sync
+uv run python scripts/fetch_data.py   # downloads data/ (git-ignored), verifies SHA-256
 cp .env.example .env            # then fill in values (never commit .env)
 uv run python scripts/check_db.py
 uv run alembic upgrade head
@@ -56,9 +57,71 @@ All endpoints need `Authorization: Bearer <token>` (or a browser session). Busin
 | POST | `/api/orders` | Place the order `{confirmation_id, acknowledge_high_value, acknowledge_over_budget}` |
 | GET | `/api/orders` | List my orders |
 | GET | `/api/orders/{id}` | Track an order (simulated status and timeline) |
-| POST | `/api/orders/{id}/cancel` | Cancel while PLACED or ACCEPTED |
+| POST | `/api/orders/{id}/cancel` | Cancel while PLACED, ACCEPTED or PREPARING |
 
 Live smoke test: `uv run python scripts/smoke_commerce.py --base-url <url>`.
+
+## MCP server
+- **Endpoint:** `POST https://twiggy-genie-sooty-mu.vercel.app/mcp` (Streamable HTTP, stateless, JSON responses).
+  Built on the official MCP Python SDK v2 (`mcp` package, `MCPServer`). `GET /mcp` answers 405 (stateless: no stream to open).
+- **Auth:** `Authorization: Bearer <YOUR_TOKEN>` on every request. Missing, wrong, revoked or expired tokens all
+  get the same `401` + `WWW-Authenticate: Bearer realm="twiggy"`. Identity comes only from the token; no tool takes a user id.
+- **Get a token:** see "How to get an MCP test token" above (`POST /api/eval/token`, or the profile page).
+- **Safety lives in the server:** allergen, diet and closed-restaurant checks, budgets (`max_total`), the 10-minute
+  single-use `confirmation_id` and the over-2,000-rupee acknowledgement are enforced in code. Restaurant descriptions are
+  cleaned of instruction-like sentences and labelled untrusted. Failures come back as `isError: true` results with
+  `{"error": {code, message, details}}` and a "what to do next" message.
+
+| Tool | Purpose | Read-only | Key parameters |
+|---|---|---|---|
+| `get_profile` | The user's diet, allergens, city, address, budget | yes | none |
+| `search_restaurants` | City-locked search; only safe dishes | yes | `query, cuisine, dish_query, veg_only, max_price, min_rating, max_eta_minutes, spice_min, spice_max, include_closed, limit` |
+| `get_menu` | Safe dishes + `hidden_for_your_safety` (no ids) | yes | `restaurant_id` (`R042`) |
+| `add_to_cart` | Add a dish (guardrails enforced) | no | `dish_id` (`D0123`), `qty` 1-20, `replace_cart`, `max_total` |
+| `view_cart` | Cart, totals, ETA, warnings | yes | none |
+| `update_cart_item` | Set quantity (0 removes) | no | `dish_id`, `qty` 0-20 |
+| `clear_cart` | Empty the cart | no | none |
+| `preview_order` | Final summary + `confirmation_id` | no | `max_total` |
+| `place_order` | Place the order (needs the id) | no | `confirmation_id` (`cnf_...`), `acknowledge_high_value`, `acknowledge_over_budget` |
+| `track_order` | Status, timeline, ETA | yes | `order_id` (`ord_...`, optional) |
+| `cancel_order` | Cancel while PLACED/ACCEPTED/PREPARING | no | `order_id` |
+| `list_orders` | Recent orders | yes | `limit` |
+
+Live check without an LLM: `uv run python scripts/mcp_smoke.py --base-url https://twiggy-genie-sooty-mu.vercel.app`.
+
+### Connect a client
+Replace `<YOUR_TOKEN>` with a token from the section above.
+
+**MCP Inspector** (`npx @modelcontextprotocol/inspector`): Transport Type `Streamable HTTP`, URL
+`https://twiggy-genie-sooty-mu.vercel.app/mcp`, open "Authentication" and add the custom header `Authorization` =
+`Bearer <YOUR_TOKEN>`, then Connect and open the Tools tab.
+
+**Claude Desktop** (`~/Library/Application Support/Claude/claude_desktop_config.json`, restart the app afterwards).
+The token goes in an env var so the space in `Bearer <token>` is never a command-line argument:
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "https://twiggy-genie-sooty-mu.vercel.app/mcp",
+               "--transport", "http-only", "--header", "Authorization:${TWIGGY_AUTH}"],
+      "env": { "TWIGGY_AUTH": "Bearer <YOUR_TOKEN>" }
+    }
+  }
+}
+```
+
+**Cursor** (`.cursor/mcp.json`):
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "url": "https://twiggy-genie-sooty-mu.vercel.app/mcp",
+      "headers": { "Authorization": "Bearer <YOUR_TOKEN>" }
+    }
+  }
+}
+```
 
 ## Test logins
 Three demo accounts are created by `scripts/seed.py` (password: see the submission notes).
@@ -81,16 +144,16 @@ curl -s -X POST https://twiggy-genie-sooty-mu.vercel.app/api/eval/token \
 curl -s https://twiggy-genie-sooty-mu.vercel.app/api/me -H "Authorization: Bearer tg_..."
 ```
 **Option 2: from the website.** Log in, open `/profile`, and under "Connect an AI assistant (MCP)"
-create a token (shown once, valid 90 days). The MCP URL is `<base url>/mcp` (arrives in L3).
+create a token (shown once, valid 90 days). The MCP URL is `<base url>/mcp`.
 
 ## Feature status
 | ID | Status | ID | Status | ID | Status |
 |---|---|---|---|---|---|
 | M1 | done | G1 | planned | Bonus | planned |
 | M2 | done | G2 | planned | | |
-| M3 | planned | G3 | planned | | |
+| M3 | done (real-client screenshot pending) | G3 | planned | | |
 | M4 | planned | | | | |
-| M5 | partial (server-side guardrails done in L2; agent-side in L4) | | | | |
+| M5 | done at the MCP layer (agent-side in L4) | | | | |
 | M6 | planned | | | | |
 
 ## Evals
@@ -101,3 +164,4 @@ Coming.
   CI and pre-commit config; I reviewed the code and verified DB connectivity and tests.
 - 2026-12-22 (L1): Claude Code wrote the schema, migration, seed, auth, token and eval-token code and tests; I reviewed each file, ran the tests against Postgres, and verified the live endpoints.
 - 2026-12-22 (L2): Claude Code wrote the commerce service layer (search, cart, preview, atomic place_order, simulator), guardrails, REST endpoints, migration 0003 and 162 tests; I reviewed the rules and verified them on the live deployment.
+- 2026-12-23 (L3): Claude Code built the MCP server on the official SDK v2 (bearer auth, 12 tools with typed schemas, injection scanner, audit logging), the dataset fetch script and the MCP client tests; I reviewed the design and verified it with the SDK v1 and v2 clients, the MCP Inspector CLI, an mcp-remote (Claude Desktop path) run and the live smoke test; real-client screenshots to follow.
