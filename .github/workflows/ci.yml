@@ -27,6 +27,9 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv sync
+      # data/ is git-ignored; the exhaustive guardrail test needs it. Fails loudly on any
+      # download or checksum problem (never skips silently).
+      - run: uv run python scripts/fetch_data.py
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy app

@@ -8,18 +8,19 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-import pytest
-
 from app.services.allergens import CANONICAL
 from app.services.guardrails import ALLERGEN_CONFLICT, DIET_CONFLICT, check_dish_for_user
 
 DISHES_FILE = Path(__file__).parent.parent / "data" / "dishes.json"
 
-# data/ is git-ignored (it holds the organisers' dataset), so CI does not have it.
-# WHY skip instead of fail: the test needs the real 3,000 dishes; locally it always runs.
-pytestmark = pytest.mark.skipif(not DISHES_FILE.exists(), reason="data/dishes.json not in repo")
+# WHY this must not skip: it is the proof that all 3,000 dishes obey the diet and
+# allergen rules. data/ is git-ignored, so CI (and a fresh clone) runs
+# `uv run python scripts/fetch_data.py` first. If the file is missing we FAIL with that
+# instruction instead of silently passing without running the check.
+if not DISHES_FILE.exists():
+    raise RuntimeError("data/dishes.json is missing: run `uv run python scripts/fetch_data.py`")
 
-DISHES = json.loads(DISHES_FILE.read_text()) if DISHES_FILE.exists() else []
+DISHES = json.loads(DISHES_FILE.read_text())
 
 
 def oracle_diet_ok(diet: str, d: dict) -> bool:
