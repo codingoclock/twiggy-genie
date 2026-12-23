@@ -40,6 +40,26 @@ uv run uvicorn app.main:app --reload --port 8000
 | EVAL_TOKEN_TTL_HOURS, EVAL_TOKEN_RATE_LIMIT_PER_MIN | `/api/eval/token` limits |
 | APP_ENV, LOG_LEVEL | Environment and logging |
 
+## Commerce API
+All endpoints need `Authorization: Bearer <token>` (or a browser session). Business rules live in
+`app/services/`; the REST layer only translates. Errors are `{"error": {"code", "message", "details"}}`.
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/api/restaurants` | Search (city-locked; filters: query, cuisine, dish_query, veg_only, max_price, min_rating, max_eta_minutes, spice_min/max, include_closed, limit) |
+| GET | `/api/restaurants/{id}/menu` | Menu: safe dishes plus `hidden_for_your_safety` (names and reasons, no ids) |
+| GET | `/api/cart` | View cart (totals, ETA, warnings) |
+| POST | `/api/cart/items` | Add a dish `{dish_id, qty, replace_cart, max_total}` |
+| PATCH | `/api/cart/items/{dish_id}` | Set quantity (0 removes) |
+| DELETE | `/api/cart` | Empty the cart |
+| POST | `/api/orders/preview` | Validate and price the cart, get a `confirmation_id` (valid 10 min, single use) |
+| POST | `/api/orders` | Place the order `{confirmation_id, acknowledge_high_value, acknowledge_over_budget}` |
+| GET | `/api/orders` | List my orders |
+| GET | `/api/orders/{id}` | Track an order (simulated status and timeline) |
+| POST | `/api/orders/{id}/cancel` | Cancel while PLACED or ACCEPTED |
+
+Live smoke test: `uv run python scripts/smoke_commerce.py --base-url <url>`.
+
 ## Test logins
 Three demo accounts are created by `scripts/seed.py` (password: see the submission notes).
 
@@ -67,10 +87,10 @@ create a token (shown once, valid 90 days). The MCP URL is `<base url>/mcp` (arr
 | ID | Status | ID | Status | ID | Status |
 |---|---|---|---|---|---|
 | M1 | done | G1 | planned | Bonus | planned |
-| M2 | planned | G2 | planned | | |
+| M2 | done | G2 | planned | | |
 | M3 | planned | G3 | planned | | |
 | M4 | planned | | | | |
-| M5 | planned | | | | |
+| M5 | partial (server-side guardrails done in L2; agent-side in L4) | | | | |
 | M6 | planned | | | | |
 
 ## Evals
@@ -80,3 +100,4 @@ Coming.
 - 2026-12-21 (L0): Claude Code scaffolded the FastAPI project, Neon/Alembic setup, health endpoint,
   CI and pre-commit config; I reviewed the code and verified DB connectivity and tests.
 - 2026-12-22 (L1): Claude Code wrote the schema, migration, seed, auth, token and eval-token code and tests; I reviewed each file, ran the tests against Postgres, and verified the live endpoints.
+- 2026-12-22 (L2): Claude Code wrote the commerce service layer (search, cart, preview, atomic place_order, simulator), guardrails, REST endpoints, migration 0003 and 162 tests; I reviewed the rules and verified them on the live deployment.
