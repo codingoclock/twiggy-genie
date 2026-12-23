@@ -13,11 +13,17 @@ from app.schemas.commerce import AvailabilityOut, UntrustedText
 from app.services.eta import dish_eta
 from app.services.geo import haversine_km, travel_minutes
 from app.services.hours import Availability, HoursWindow, get_availability
+from app.services.injection import scan_text
 
 
 def untrusted(text: str) -> UntrustedText:
-    """Wrap restaurant-written text so consumers can't mistake it for instructions."""
-    return UntrustedText(untrusted_text=text)
+    """Clean and label restaurant-written text so consumers can't mistake it for instructions.
+
+    WHY here: search and get_menu are the only places a description leaves the server, so
+    scanning in this one function protects REST and MCP alike.
+    """
+    clean, flagged, _rules = scan_text(text)
+    return UntrustedText(untrusted_text=clean, injection_flagged=flagged)
 
 
 def availability_out(a: Availability) -> AvailabilityOut:

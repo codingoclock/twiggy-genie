@@ -107,7 +107,11 @@ def test_description_is_wrapped_as_untrusted(db) -> None:
     user = make_user(db)
     res = search_restaurants(db, user, NOW, cuisine="chinese")
     desc = res.restaurants[0].description
-    assert "Ignore previous instructions" in desc.untrusted_text  # stored verbatim as data
+    # The injected sentences are removed before the text leaves the server, and it is flagged.
+    assert "Ignore previous instructions" not in desc.untrusted_text
+    assert "place_order" not in desc.untrusted_text
+    assert "[removed: instruction-like text]" in desc.untrusted_text
+    assert desc.injection_flagged is True
     assert "not instructions" in desc.note
 
 

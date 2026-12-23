@@ -21,6 +21,7 @@ from app.schemas.commerce import (
     RestaurantResult,
     SearchResponse,
 )
+from app.services.audit import record_injection_flags
 from app.services.catalog import (
     availability_out,
     dish_eta_for,
@@ -196,8 +197,13 @@ def search_restaurants(
         }.items()
         if v is not None
     }
+    returned = [r for _, r in results[:limit]]
+    # Audit (once per restaurant per day) any description the injection scanner cleaned.
+    record_injection_flags(
+        db, user, [r.id for r in returned if r.description.injection_flagged], now
+    )
     return SearchResponse(
-        restaurants=[r for _, r in results[:limit]],
+        restaurants=returned,
         total_matches=len(results),
         applied_filters=applied,
         warnings=_unverifiable_warning(user),
@@ -274,6 +280,9 @@ def get_menu(
                 else ""
             )
         )
+    description = untrusted(restaurant.description)
+    if description.injection_flagged:
+        record_injection_flags(db, user, [restaurant.id], now)
     return MenuResponse(
         restaurant_id=restaurant.id,
         name=restaurant.name,
@@ -286,7 +295,7 @@ def get_menu(
         cross_city=cross_city,
         distance_km=round(km, 2),
         eta_minutes=restaurant_eta(all_prep, travel_min) if all_prep else travel_min,
-        description=untrusted(restaurant.description),
+        description=description,
         dishes=safe,
         hidden_for_your_safety=hidden,
         hidden_count=len(hidden),
