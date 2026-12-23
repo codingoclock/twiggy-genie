@@ -150,3 +150,38 @@ def db_client(engine: Engine, clock: Clock) -> Iterator[TestClient]:
     with TestClient(app, headers={"Origin": GOOD_ORIGIN}) as c:
         yield c
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def mcp_url(engine: Engine, clock: Clock, monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    """A REAL uvicorn server (in a thread, random port) serving the whole app, incl. /mcp.
+
+    WHY a real server and not TestClient: the MCP tests use the official MCP client over
+    real HTTP, exactly like Claude Desktop or a grader's script would. The server talks
+    to the test database and the frozen clock, so expiry/order progress are testable.
+    """
+    import threading
+    import time
+
+    import uvicorn
+
+    from app.mcp import auth as mcp_auth
+    from app.mcp import runtime as mcp_runtime
+
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(mcp_runtime, "get_sessionmaker", lambda: factory)
+    monkeypatch.setattr(mcp_auth, "get_sessionmaker", lambda: factory)
+    monkeypatch.setattr(mcp_runtime, "now", lambda: clock.now)
+
+    config = uvicorn.Config(app, host="127.0.0.1", port=0, log_level="warning")
+    server = uvicorn.Server(config)
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.time() + 15
+    while not server.started:
+        assert time.time() < deadline, "uvicorn did not start"
+        time.sleep(0.02)
+    port = server.servers[0].sockets[0].getsockname()[1]
+    yield f"http://127.0.0.1:{port}"
+    server.should_exit = True
+    thread.join(timeout=10)
