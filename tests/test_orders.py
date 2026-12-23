@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 from sqlalchemy import select, update
@@ -44,7 +44,8 @@ def test_preview_summary(db) -> None:
     assert (p.subtotal, p.delivery_fee, p.total) == (240, 25, 265)
     assert p.delivery_address == "12 Test Street, Bengaluru"
     assert p.requires_acknowledgement == [] and "place_order" in p.next_step
-    assert p.expires_at == (NOW + timedelta(minutes=10)).isoformat()
+    # compare instants, not strings: Postgres returns timestamptz in the session time zone
+    assert datetime.fromisoformat(p.expires_at) == NOW + timedelta(minutes=10)
 
 
 def test_preview_empty_cart(db) -> None:
@@ -279,7 +280,7 @@ def test_track_without_orders(db) -> None:
     assert code_of(track_order, db, make_user(db), NOW) == "ORDER_NOT_FOUND"
 
 
-def test_cancel_allowed_early_refused_later(db) -> None:
+def test_cancel_allowed_until_out_for_delivery(db) -> None:
     user = make_user(db)
     order = placed(db, user)
     c = cancel_order(db, user, NOW + timedelta(seconds=15), order.order_id)  # ACCEPTED
@@ -287,10 +288,23 @@ def test_cancel_allowed_early_refused_later(db) -> None:
     assert (
         code_of(cancel_order, db, user, NOW, order.order_id) == "CANCEL_NOT_ALLOWED"
     )  # already cancelled
+    # PREPARING (20 s to 120 s at SIM_SPEED 6 for this dish) can still be cancelled.
+    cooking = placed(db, user, dish="D0007")
+    assert (
+        cancel_order(db, user, NOW + timedelta(seconds=60), cooking.order_id).status == "CANCELLED"
+    )
+
+
+def test_cancel_refused_once_out_for_delivery(db) -> None:
+    user = make_user(db)
     late = placed(db, user, dish="D0007")
+    # D0007 cooks 12 min: (2 + 12) sim minutes / SIM_SPEED 6 = 140 real seconds
+    just_before = NOW + timedelta(seconds=139)
+    assert track_order(db, user, just_before, late.order_id).status == "PREPARING"
     with pytest.raises(DomainError) as exc:
-        cancel_order(db, user, NOW + timedelta(seconds=30), late.order_id)  # PREPARING
-    assert exc.value.code == "CANCEL_NOT_ALLOWED" and exc.value.details["status"] == "PREPARING"
+        cancel_order(db, user, NOW + timedelta(seconds=140), late.order_id)  # OUT_FOR_DELIVERY
+    assert exc.value.code == "CANCEL_NOT_ALLOWED"
+    assert exc.value.details["status"] == "OUT_FOR_DELIVERY"
 
 
 def test_list_orders_newest_first(db) -> None:

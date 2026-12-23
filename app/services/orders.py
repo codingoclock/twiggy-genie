@@ -365,14 +365,14 @@ def track_order(db: Session, user: User, now: datetime, order_id: str | None = N
 
 
 def cancel_order(db: Session, user: User, now: datetime, order_id: str) -> OrderOut:
-    """Cancel while the order is PLACED or ACCEPTED; once cooking starts it's too late."""
+    """Cancel while PLACED, ACCEPTED or PREPARING; once the rider has it, it's too late."""
     order = _find_order(db, user, order_id)
     out = _order_out(order, _restaurant_name(db, order.restaurant_id), now)
     if out.status not in CANCELLABLE:
         raise DomainError(
             "CANCEL_NOT_ALLOWED",
             f"The order is already {out.status}, so it can no longer be cancelled "
-            "(only PLACED or ACCEPTED orders can). Tell the user.",
+            "(only PLACED, ACCEPTED or PREPARING orders can). Tell the user.",
             {"status": out.status},
         )
     order.cancelled_at = now

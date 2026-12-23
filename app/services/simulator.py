@@ -20,7 +20,13 @@ OUT_FOR_DELIVERY = "OUT_FOR_DELIVERY"
 DELIVERED = "DELIVERED"
 CANCELLED = "CANCELLED"
 
-CANCELLABLE = {PLACED, ACCEPTED}
+# WHY PREPARING is cancellable: at SIM_SPEED=6 an order is PLACED or ACCEPTED for only
+# 20 real seconds, far too short for an LLM-driven "place, then cancel" flow (the model
+# needs a turn or two). Real apps also let you cancel while the kitchen is cooking; only
+# once the rider has the food (OUT_FOR_DELIVERY) is it too late.
+# Real window = (2 + longest prep) / SIM_SPEED minutes: 120 s for 10-minute prep,
+# 200 s for the median 18-minute prep, 320 s for the slowest 30-minute prep.
+CANCELLABLE = {PLACED, ACCEPTED, PREPARING}
 
 
 def sim_elapsed_minutes(placed_at: datetime, now: datetime, sim_speed: float) -> float:
