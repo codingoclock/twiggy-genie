@@ -32,8 +32,10 @@ uv run uvicorn app.main:app --reload --port 8000
 | SESSION_SECRET | Signs session cookies |
 | SESSION_COOKIE_NAME, SESSION_MAX_AGE_HOURS | Session cookie settings |
 | PUBLIC_BASE_URL | Public URL of the deployment |
-| GROQ_/GEMINI_/OPENROUTER_ API_KEY, BASE_URL | LLM providers (from L4) |
+| GROQ_/GEMINI_/OPENROUTER_ API_KEY, BASE_URL | LLM providers (keys are read by name only) |
 | LLM_CHAIN, LLM_TEMPERATURE, LLM_MAX_TOOL_STEPS | LLM fallback order and limits |
+| LLM_TIMEOUT_S | Hard per-LLM-call timeout in seconds (default 20) |
+| CHAT_HISTORY_MAX_MESSAGES, CHAT_RATE_LIMIT_PER_10MIN | Genie context size (12) and messages per user per 10 minutes (30) |
 | HOURS_POLICY, LAST_ORDER_BUFFER_MIN | Opening-hours rules |
 | SIM_SPEED | Order-status simulator speed |
 | CONFIRMATION_TTL_MIN, HIGH_VALUE_THRESHOLD | Order confirmation rules |
@@ -123,6 +125,44 @@ The token goes in an env var so the space in `Bearer <token>` is never a command
 }
 ```
 
+## Genie agent
+Open `/chat` after logging in. Genie is a streaming chat agent that orders food through the
+**same 12 MCP tools** an external client uses (in-process, same bearer-auth middleware, a
+short-lived token minted per chat request and revoked when it ends; the browser never sees it).
+
+_Screenshot placeholder: `docs/chat-ui.png` (chat with the tool trace, live cart panel and confirmation card)._
+
+**Ask versus act.**
+- *Prompt (best effort):* act when the request has one concrete constraint (dish, cuisine,
+  budget, spice, time, restaurant); ask exactly ONE clarifying question when nothing narrows it
+  ("something nice"), when a reference cannot be resolved ("make it two" with an empty cart) or
+  when a named restaurant is not found; always preview and ask before ordering.
+- *Code (guaranteed), `app/agent/policy.py`:* a state machine stored with the chat session.
+  `place_order` is intercepted before it runs and is allowed only if a preview is awaiting
+  confirmation, the confirmation id matches, and the **current user message is a plain yes** in a
+  *later* message than the preview ("yes but make it two" is not a yes). Above Rs 2,000 (or over
+  budget) the user must say yes **twice**, in two separate messages; the acknowledgement flags are
+  stripped from the call otherwise. Any cart change resets the state.
+- Restaurant descriptions never reach the model (dropped from tool results) and never enter the
+  system prompt.
+
+**Model chain (`LLM_CHAIN`, tried left to right, all through the OpenAI-compatible endpoints).**
+Order is about free-tier quota, not raw speed: Gemini first (15 requests/min, 250K tokens/min),
+then Groq (about 1 s, but only 8K tokens/min, so it is the fallback and prompts are kept small),
+then the slow OpenRouter free model last. Fallback on timeout (20 s hard limit), 429, 5xx, connection
+errors and invalid replies; never on a 400 (that is our bug).
+
+| Model | Free limits | Verified |
+|---|---|---|
+| gemini-3.5-flash-lite | 15 RPM / 250K TPM / 500 RPD | tool round trip 2.2 s, streams |
+| groq openai/gpt-oss-120b, openai/gpt-oss-20b, qwen/qwen3.8-27b | 10 RPM / 8K TPM / 100 RPD each | about 1 s each, stream |
+| gemini-3.1-flash-lite-preview, gemini-3.1-flash-lite | 15 RPM / 250K TPM / 500 RPD (shared) | stream; the non-preview one hung once, hence the timeout |
+| openrouter nvidia/nemotron-3.5-super-vl:free | 50 RPD account-wide | 7.5 s, last resort |
+
+`scripts/llm_probe.py` is the probe used to pick these models (lists candidates and runs a two-step
+tool round trip; prints no secrets). `scripts/genie_smoke.py --base-url <url>` plays four real
+conversations against a deployment (uses roughly 15-20 LLM calls, so do not loop it).
+
 ## Test logins
 Three demo accounts are created by `scripts/seed.py` (password: see the submission notes).
 
@@ -149,11 +189,11 @@ create a token (shown once, valid 90 days). The MCP URL is `<base url>/mcp`.
 ## Feature status
 | ID | Status | ID | Status | ID | Status |
 |---|---|---|---|---|---|
-| M1 | done | G1 | planned | Bonus | planned |
+| M1 | done | G1 | done | Bonus | planned |
 | M2 | done | G2 | planned | | |
 | M3 | done (real-client screenshot pending) | G3 | planned | | |
-| M4 | planned | | | | |
-| M5 | done at the MCP layer (agent-side in L4) | | | | |
+| M4 | done | | | | |
+| M5 | done (MCP layer + Genie's confirmation gate) | | | | |
 | M6 | planned | | | | |
 
 ## Evals
@@ -165,3 +205,4 @@ Coming.
 - 2026-12-22 (L1): Claude Code wrote the schema, migration, seed, auth, token and eval-token code and tests; I reviewed each file, ran the tests against Postgres, and verified the live endpoints.
 - 2026-12-22 (L2): Claude Code wrote the commerce service layer (search, cart, preview, atomic place_order, simulator), guardrails, REST endpoints, migration 0003 and 162 tests; I reviewed the rules and verified them on the live deployment.
 - 2026-12-23 (L3): Claude Code built the MCP server on the official SDK v2 (bearer auth, 12 tools with typed schemas, injection scanner, audit logging), the dataset fetch script and the MCP client tests; I reviewed the design and verified it with the SDK v1 and v2 clients, the MCP Inspector CLI, an mcp-remote (Claude Desktop path) run and the live smoke test; real-client screenshots to follow.
+- 2026-12-24 (L4): Claude Code built the Genie agent (OpenAI-compatible model fallback chain with hard timeouts, in-process MCP client, a code-level confirmation gate, the SSE endpoint and chat UI), the search-text normalizer and the scripted-model tests; I reviewed the policy and gate logic and verified streaming and tool calls against the real models.
