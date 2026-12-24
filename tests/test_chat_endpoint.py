@@ -4,7 +4,6 @@ import json
 from collections.abc import Iterator
 from typing import Any
 
-import pytest
 from sqlalchemy import func, select
 
 from app.agent.events import Event
@@ -28,12 +27,6 @@ def parse_sse(text: str) -> list[tuple[str, dict[str, Any]]]:
         assert lines[0].startswith("event: ") and lines[1].startswith("data: "), block
         out.append((lines[0][7:], json.loads(lines[1][6:])))
     return out
-
-
-@pytest.fixture
-def logged_in(db_client, agent_env):  # type: ignore[no-untyped-def]
-    assert db_client.post("/signup", data=SIGNUP).status_code in (200, 303)
-    return db_client
 
 
 def use_script(script: Any, fail_all: bool = False) -> FakeChain:
@@ -163,7 +156,11 @@ def test_a_crash_inside_the_turn_becomes_an_error_event(logged_in, monkeypatch) 
     monkeypatch.setattr(chat_module, "run_turn", boom)
     use_script(scripted())
     events = parse_sse(post(logged_in, "hello").text)
-    assert events == [("error", {"message": "Something went wrong. Please try again."})]
+    kinds = [k for k, _ in events]
+    assert kinds[-2:] == ["error", "done"]  # an error is always followed by done
+    ref = events[-2][1]["ref"]
+    assert len(ref) == 8 and f"(ref: {ref})" in events[-2][1]["message"]
+    assert "secret internals" not in str(events)  # the exception text never reaches the user
 
 
 # ------------------------------------------------------------- ownership + limits

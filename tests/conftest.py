@@ -217,3 +217,14 @@ def agent_env(engine: Engine, clock: Clock, monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setattr(mcp_auth, "get_sessionmaker", lambda: factory)
     monkeypatch.setattr(mcp_runtime, "now", lambda: clock.now)
     yield
+
+
+@pytest.fixture
+def logged_in(db_client: TestClient, agent_env: None) -> TestClient:
+    """A TestClient with a logged-in user (cookie kept); MCP is pointed at the test DB."""
+    form = {
+        "email": "chat@example.com", "password": "password123", "name": "Chatty",
+        "city": "Bengaluru", "address_text": "12 Test Street", "diet": "veg", "default_budget": "",
+    }  # fmt: skip
+    assert db_client.post("/signup", data=form).status_code in (200, 303)
+    return db_client

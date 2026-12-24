@@ -13,6 +13,8 @@ the request ends (see below).
 
 import json
 import logging
+import queue
+import threading
 import uuid
 from collections.abc import Iterator
 from datetime import timedelta
@@ -53,6 +55,7 @@ Db = Annotated[Session, Depends(get_db)]
 GENIE_TOKEN_HOURS = 2  # a safety net: the token is revoked at the end of the request anyway
 RATE_WINDOW = timedelta(minutes=10)
 MAX_MESSAGE_CHARS = 2000
+HEARTBEAT_S = 10.0  # seconds between `: ping` comments while the agent is busy
 CSP = "default-src 'self'; script-src 'self'; style-src 'self'; frame-ancestors 'none'"
 
 
@@ -112,20 +115,68 @@ def _event_stream(
     chain: LLMChain,
     token_plain: str,
     token_id: uuid.UUID,
+    ref: str,
 ) -> Iterator[str]:
-    """Run the turn and yield SSE text. The token is revoked however this ends."""
-    try:
-        mcp = McpToolClient(token_plain)
-        for event in run_turn(db, user, session, text, chain=chain, mcp=mcp, now=runtime.now):
-            yield sse(event)
-    except Exception:
-        logger.exception("chat turn crashed")
-        yield sse(Event("error", {"message": "Something went wrong. Please try again."}))
-    finally:
+    """Run the turn and yield SSE text. It ALWAYS ends with a `done` event.
+
+    The agent runs in a worker thread and hands events over a queue. WHY: while the model
+    thinks (up to 20 s for one call) nothing is produced, and a silent connection looks dead
+    to proxies and users. The waiting loop here sends an SSE comment (`: ping`) every
+    HEARTBEAT_S seconds, which clients ignore but intermediaries count as traffic.
+
+    Any exception becomes `error` {message, ref} + `done`, logged with the same 8-character
+    `ref` so a user report can be found in the logs. The per-request MCP token is revoked
+    however this ends (finished, crashed, or the browser went away).
+    """
+    events: queue.Queue[Event | None] = queue.Queue()
+    cancel = threading.Event()  # set when the browser leaves: stop the agent between events
+
+    def produce() -> None:
         try:
-            revoke_token(db, user.id, token_id, runtime.now())
+            with McpToolClient(token_plain) as mcp:  # one MCP session for the whole turn
+                for event in run_turn(
+                    db, user, session, text, chain=chain, mcp=mcp, now=runtime.now
+                ):
+                    if cancel.is_set():
+                        break
+                    events.put(event)
         except Exception:
-            logger.exception("could not revoke the genie token")
+            logger.exception("chat turn crashed (ref %s)", ref)
+            message = f"Something went wrong (ref: {ref}). Please try again."
+            events.put(Event("error", {"message": message, "ref": ref}))
+        finally:
+            events.put(None)  # the end marker
+
+    threading.Thread(target=produce, name="genie-turn", daemon=True).start()
+    saw_done = False
+    try:
+        while True:
+            try:
+                event = events.get(timeout=HEARTBEAT_S)
+            except queue.Empty:
+                yield ": ping\n\n"
+                continue
+            if event is None:
+                break
+            if event.name == "session":
+                event.data["ref"] = ref  # lets the browser show a reference even if we die
+            saw_done = saw_done or event.name == "done"
+            yield sse(event)
+        if not saw_done:  # an early return inside run_turn (e.g. all models failed)
+            yield sse(Event("done", {"usage": {}}))
+    finally:
+        cancel.set()
+        _revoke_in_new_session(db, user.id, token_id)
+
+
+def _revoke_in_new_session(db: Session, user_id: uuid.UUID, token_id: uuid.UUID) -> None:
+    """Revoke the Genie token on its OWN session: the agent thread may still be using `db`
+    (a Session is not safe to share between threads) when the browser disconnects."""
+    try:
+        with Session(bind=db.get_bind()) as fresh:
+            revoke_token(fresh, user_id, token_id, runtime.now())
+    except Exception:
+        logger.exception("could not revoke the genie token")
 
 
 @router.post("/api/chat", dependencies=[Depends(check_origin)])
@@ -139,6 +190,7 @@ def chat(
     if user is None:
         return JSONResponse({"error": {"code": "UNAUTHENTICATED", "message": "Log in first."}}, 401)
     now = runtime.now()
+    ref = uuid.uuid4().hex[:8]  # request id: shown to the user on errors, written to the logs
 
     limit = get_settings().chat_rate_limit_per_10min
     if store.recent_message_count(db, user, now - RATE_WINDOW) >= limit:
@@ -172,7 +224,7 @@ def chat(
     db.commit()
 
     return StreamingResponse(
-        _event_stream(db, user, session, body.message, chain, plain, row.id),
+        _event_stream(db, user, session, body.message, chain, plain, row.id, ref),
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache, no-transform",

@@ -101,17 +101,20 @@ class Chat:
     user: User
     session: ChatSession
     token: str
-    chain: FakeChain
+    chain: Any
+    mcp_app: Any = None  # optional ASGI wrapper (e.g. a request counter) in front of /mcp
 
     def say(self, text: str) -> list[Event]:
         self.db.refresh(self.session)
-        mcp = McpToolClient(self.token)
-        events = list(
-            run_turn(
-                self.db, self.user, self.session, text,
-                chain=self.chain, mcp=mcp, now=lambda: FROZEN_NOW,  # type: ignore[arg-type]
-            )
-        )  # fmt: skip
+        with McpToolClient(
+            self.token, app=self.mcp_app
+        ) as mcp:  # one MCP session per turn, like production
+            events = list(
+                run_turn(
+                    self.db, self.user, self.session, text,
+                    chain=self.chain, mcp=mcp, now=lambda: FROZEN_NOW,  # type: ignore[arg-type]
+                )
+            )  # fmt: skip
         self.db.refresh(self.session)
         return events
 
@@ -121,11 +124,19 @@ class Chat:
         return dict(self.session.state)
 
 
-def make_chat(db: Session, user: User, script: Script, fail_all: bool = False) -> Chat:
+def make_chat(
+    db: Session,
+    user: User,
+    script: Script | None = None,
+    fail_all: bool = False,
+    chain: Any = None,
+    mcp_app: Any = None,
+) -> Chat:
     plain, _ = create_token(db, user.id, "test", FROZEN_NOW, FROZEN_NOW + timedelta(hours=2))
     db.commit()
     session = store.new_session(db, user, FROZEN_NOW)
-    return Chat(db, user, session, plain, FakeChain(script, fail_all))
+    chain = chain or FakeChain(script or (lambda m, s: Reply("ok")), fail_all)
+    return Chat(db, user, session, plain, chain, mcp_app)
 
 
 def names(events: list[Event], name: str) -> list[dict[str, Any]]:
