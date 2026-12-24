@@ -45,6 +45,12 @@ class Settings(BaseSettings):
     # Genie chat
     chat_history_max_messages: int = 12
     chat_rate_limit_per_10min: int = 30
+    # App-level turn budget in seconds: finish a turn BEFORE the platform kills the function
+    # (Vercel's max duration is 300 s). A killed function leaves no error at all.
+    chat_turn_deadline_s: float = 240
+
+    # Debug-only endpoints (stream test). Off unless explicitly enabled; they 404 otherwise.
+    debug_endpoints: bool = False
 
     # Commerce rules
     hours_policy: str = "advisory"  # advisory | strict

@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from starlette.routing import Route
 
-from app.api import commerce, eval_token, health, me
+from app.api import commerce, debug, eval_token, health, me
 from app.mcp.server import mcp_asgi_app
 from app.services.errors import DomainError
 from app.web import chat, pages
@@ -17,6 +17,7 @@ WEB_DIR = Path(__file__).parent / "web"
 
 app = FastAPI(title="Twiggy Genie")
 app.include_router(health.router)
+app.include_router(debug.router)
 app.include_router(me.router)
 app.include_router(eval_token.router)
 app.include_router(commerce.router)
