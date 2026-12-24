@@ -380,7 +380,7 @@ def test_the_first_call_has_profile_and_cart_in_the_system_prompt(db, agent_env)
     chat = make_chat(db, user, scripted([say("hi")]))
     chat.say("hello")
     system = chat.chain.calls[0][0]["content"]
-    assert "diet=jain" in system and "peanut" in system and "Rs 500" in system
+    assert "diet=jain" in system and "peanut" in system and "₹500" in system
     assert "CURRENT CART: empty" in system
 
 

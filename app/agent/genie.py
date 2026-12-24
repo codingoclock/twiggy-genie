@@ -43,6 +43,10 @@ from app.models import AuditEvent, ChatSession, User
 logger = logging.getLogger(__name__)
 
 BUSY_MESSAGE = "Genie is busy right now; please try again in a minute."
+DEADLINE_MESSAGE = (
+    "Sorry, this is taking longer than expected, so I stopped. Nothing was ordered. "
+    "Please try again, maybe with a simpler request."
+)
 NEED_DETAIL = (
     "I need a bit more detail to get this right. Could you tell me the dish or cuisine, "
     "and a budget or spice level?"
@@ -111,6 +115,10 @@ def run_turn(
 
     user_row = store.add_message(db, session, "user", {"text": user_text}, now())
     state: dict[str, Any] = dict(session.state or policy.new_state())
+    budget = policy.stated_budget(user_text)
+    if budget:  # remember it: add_to_cart / preview_order get it as max_total (see _run_tool)
+        state["stated_budget"] = budget
+        store.save_state(db, session, dict(state))
 
     # ---- context: tools, profile, cart (all through MCP, like any other client)
     try:
@@ -142,7 +150,18 @@ def run_turn(
     def recorder(payload: dict[str, Any]) -> None:
         _audit(db, user, "llm_call", payload, now())
 
+    def out_of_time() -> bool:
+        return time.perf_counter() - started >= settings.chat_turn_deadline_s
+
+    finished = False
     for step in range(settings.llm_max_tool_steps):
+        if out_of_time():  # stop BEFORE the platform kills us; a killed stream says nothing
+            yield Event("token", {"text": DEADLINE_MESSAGE})
+            store.add_message(
+                db, session, "assistant", {"text": DEADLINE_MESSAGE}, now(), last_model
+            )
+            finished = True
+            break
         result: LLMResult | None = None
         try:
             for ev in chain.complete(messages, tools, recorder, step):
@@ -189,15 +208,16 @@ def run_turn(
         messages.append(store.to_llm_message(_last_row(db, session)))
 
         if not result.tool_calls:
+            finished = True
             break
 
         for call in result.tool_calls:
             usage["tool_calls"] += 1
             yield from _run_tool(
                 db, user, session, mcp, call.id, call.name, call.arguments, user_text,
-                user_row.id, state, now, messages,
+                user_row.id, state, now, messages, expired=out_of_time(),
             )  # fmt: skip
-    else:
+    if not finished:
         # The model kept calling tools without ever answering: stop and ask the user.
         yield Event("token", {"text": NEED_DETAIL})
         store.add_message(db, session, "assistant", {"text": NEED_DETAIL}, now(), last_model)
@@ -233,17 +253,28 @@ def _run_tool(
     state: dict[str, Any],
     now: Callable[[], datetime],
     messages: list[dict[str, Any]],
+    expired: bool = False,
 ) -> Iterator[Event]:
-    """Run one tool call (through the gate if needed), report it, store its result."""
+    """Run one tool call (through the gate if needed), report it, store its result.
+
+    `expired`: the turn is past its deadline, so the call is NOT executed; the model gets a
+    plain error result (every tool call must have a result, or the history is invalid).
+    """
     try:
         args = json.loads(raw_arguments or "{}")
     except json.JSONDecodeError:
         args = {}
     args = {k: v for k, v in args.items() if v is not None}
+    # The user's stated budget caps the cart even if the model forgot to pass max_total.
+    if name in ("add_to_cart", "preview_order") and state.get("stated_budget"):
+        args.setdefault("max_total", state["stated_budget"])
     yield Event("tool_call", {"id": call_id, "name": name, "args": args})
 
     started = time.perf_counter()
-    if name == "place_order":
+    if expired:
+        err = {"code": "TURN_DEADLINE", "message": "Out of time for this turn.", "details": {}}
+        outcome = ToolOutcome(False, {"error": err}, 0)
+    elif name == "place_order":
         decision = policy.check_place_order(state, args, user_text, user_message_id)
         if not decision.allowed:
             _audit(
@@ -263,8 +294,11 @@ def _run_tool(
         new_state = policy.apply_result(
             state, name, outcome.ok, outcome.data, user_message_id, now().isoformat()
         )
+        # The stated budget outlives the confirmation machine; an order ends it.
+        if name != "place_order" or not outcome.ok:
+            new_state["stated_budget"] = state.get("stated_budget")
         state.clear()
-        state.update(new_state)
+        state.update({k: v for k, v in new_state.items() if v is not None})
         store.save_state(db, session, dict(state))
 
     yield Event(

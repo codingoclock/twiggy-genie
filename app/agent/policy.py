@@ -168,3 +168,23 @@ def apply_result(
         # Any other failure (expired, used, cart changed...): the preview is dead.
         return {"stage": IDLE, "last_order_id": state.get("last_order_id")}
     return new
+
+
+# ------------------------------------------------------------------ stated budget
+BUDGET_WORDS = re.compile(
+    r"(?:under|below|within|upto|up\s+to|less\s+than|budget(?:\s+of)?|max(?:imum)?|at\s+most)"
+    r"\s*(?:is\s*)?(?:rs\.?|₹|inr|rupees)?\s*(\d{2,5})\b"
+)
+BUDGET_SUFFIX = re.compile(r"\b(\d{2,5})\s*(?:rs\.?|₹|inr|rupees)\s*(?:max|budget|tak|ke\s+andar)")
+
+
+def stated_budget(text: str) -> int | None:
+    """A whole-order budget the user just stated ("under 500", "budget of Rs 400"), else None.
+
+    WHY IN CODE: the prompt tells the model to pass max_total, but a model forgets. Genie
+    remembers the number and fills in `max_total` itself when add_to_cart / preview_order
+    arrive without one, so "under 500" really caps the cart however the model behaves.
+    """
+    lowered = text.lower().replace(",", "")
+    match = BUDGET_WORDS.search(lowered) or BUDGET_SUFFIX.search(lowered)
+    return int(match.group(1)) if match else None

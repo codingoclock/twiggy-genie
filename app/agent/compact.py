@@ -178,9 +178,9 @@ def summarize_result(tool: str, ok: bool, data: dict[str, Any]) -> str:
         return f"{len(data.get('dishes', []))} dishes, {data.get('hidden_count', 0)} hidden"
     if tool in ("view_cart", "add_to_cart", "update_cart_item", "clear_cart"):
         n = sum(x["qty"] for x in data.get("items", []))
-        return f"cart: {n} item(s), Rs {data.get('total')}"
+        return f"cart: {n} item(s), ₹{data.get('total')}"
     if tool == "preview_order":
-        return f"preview total Rs {data.get('total')}"
+        return f"preview total ₹{data.get('total')}"
     if tool in ("place_order", "track_order", "cancel_order"):
         return f"{data.get('order_id', '')[:12]} {data.get('status')}"
     if tool == "list_orders":
