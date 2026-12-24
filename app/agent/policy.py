@@ -1,0 +1,170 @@
+"""ASK versus ACT, enforced in CODE. This file is the heart of Genie's safety.
+
+The system prompt TELLS the model to ask before ordering. A prompt is a request, not a
+guarantee: a confused or manipulated model can still call place_order. So the real rule
+lives here, in a small state machine stored with the chat session, and Genie's agent loop
+asks it before EVERY place_order call:
+
+    idle
+      │ preview_order succeeds
+      ▼
+    awaiting_confirmation        (needs a plain "yes" in a LATER message)
+      │ place_order runs
+      ├─ succeeds ────────────────────────────────────────────▶ idle (order recorded)
+      └─ says HIGH_VALUE / OVER_BUDGET _ACK_REQUIRED
+           ▼
+         awaiting_second_confirmation   (needs a SECOND plain "yes", again a LATER message)
+           │ place_order with the acknowledge_* flags
+           └─ succeeds ──────────────────────────────────────▶ idle (order recorded)
+    any cart change (add / update / clear) ──▶ idle   (the preview on screen is stale)
+
+A place_order call is executed only if ALL of these hold:
+  1. the stage is awaiting_confirmation (or awaiting_second_confirmation),
+  2. its confirmation_id equals the one preview_order returned,
+  3. the CURRENT user message is a plain yes (is_explicit_yes),
+  4. that message is NOT the one in which the preview was shown (the model cannot preview
+     and order inside one turn, even if the user's message happened to be "yes").
+The acknowledge_* flags are removed from the call unless we are in the second stage AND the
+current message is a different, plain yes. So above Rs 2,000 (or over the user's budget)
+the user must say yes TWICE, in two separate messages.
+
+The functions here are pure (a dict in, a dict out), so every transition is unit-tested.
+"""
+
+import re
+from dataclasses import dataclass
+from typing import Any
+
+IDLE = "idle"
+AWAITING = "awaiting_confirmation"
+SECOND = "awaiting_second_confirmation"
+
+CART_CHANGING = {"add_to_cart", "update_cart_item", "clear_cart"}
+ACK_ERRORS = {"HIGH_VALUE_ACK_REQUIRED", "OVER_BUDGET_ACK_REQUIRED"}
+ACK_FLAGS = ("acknowledge_high_value", "acknowledge_over_budget")
+
+BLOCK_CODE = "USER_CONFIRMATION_REQUIRED"
+BLOCK_MESSAGE = "Show the preview and ask the user to confirm explicitly before placing the order."
+
+# ------------------------------------------------------------------ is_explicit_yes
+# A WHITELIST, not a blacklist: every word of the message must be an affirmative or a
+# harmless filler. "yes but make it two", "yes cancel", "ok not now" all contain a word we
+# do not know (but, make, two, cancel, not, now...) and so are NOT a plain yes. Failing to
+# recognise a real yes costs the user one more message; wrongly accepting one places an
+# order they did not want. So the list is deliberately strict.
+CORE_WORDS = frozenset(
+    {
+        "yes", "yess", "yeah", "yep", "yup", "yea", "y", "ya", "ok", "okay", "okk", "confirm",
+        "confirmed", "sure", "haan", "han", "ha", "hanji", "haanji", "chalega", "bilkul",
+        "pakka", "definitely", "absolutely", "correct", "👍", "✅",
+    }
+)  # fmt: skip
+CORE_PHRASES = (
+    "place it", "place the order", "place order", "go ahead", "do it", "theek hai",
+    "thik hai", "kar do", "karo", "order it",
+)  # fmt: skip
+FILLERS = frozenset(
+    {
+        "please", "pls", "plz", "thanks", "thank", "you", "the", "this", "that", "it", "order",
+        "place", "go", "ahead", "do", "kar", "karo", "theek", "thik", "hai", "ji", "and",
+        "then", "bhai", "bro", "now",
+    }
+)  # fmt: skip
+WORDS = re.compile(r"[a-z']+|[👍✅]")
+MAX_WORDS = 8
+
+
+def is_explicit_yes(text: str) -> bool:
+    """True only for a plain affirmative (English or Hinglish) with nothing else in it."""
+    lowered = text.lower().strip()
+    if "?" in lowered:  # "yes?" or "is it spicy?" is a question, not a confirmation
+        return False
+    words = WORDS.findall(lowered)
+    if not words or len(words) > MAX_WORDS:
+        return False
+    # Anything that is not whitelisted (including every negative) disqualifies it. "now" is
+    # only a filler because "place the order now" is a natural yes; "not now" has "not".
+    leftovers = re.sub(WORDS, " ", lowered)
+    if any(ch.isalnum() for ch in leftovers):  # digits or letters our pattern did not take
+        return False
+    if any(w not in CORE_WORDS and w not in FILLERS for w in words):
+        return False
+    joined = " ".join(words)
+    return any(w in CORE_WORDS for w in words) or any(p in joined for p in CORE_PHRASES)
+
+
+# ---------------------------------------------------------------------- the state
+def new_state() -> dict[str, Any]:
+    return {"stage": IDLE}
+
+
+@dataclass
+class GateDecision:
+    allowed: bool
+    args: dict[str, Any]  # the (possibly sanitised) arguments to actually send
+    reason: str | None = None  # why it was blocked, for the audit row and the UI
+    stripped_acks: bool = False
+
+
+def check_place_order(
+    state: dict[str, Any], args: dict[str, Any], user_text: str, user_message_id: int
+) -> GateDecision:
+    """May this place_order call run? See the module docstring for the four conditions."""
+    stage = state.get("stage", IDLE)
+    if stage not in (AWAITING, SECOND):
+        return GateDecision(False, args, "no preview is awaiting confirmation")
+    if args.get("confirmation_id") != state.get("confirmation_id"):
+        return GateDecision(False, args, "confirmation_id does not match the shown preview")
+    if user_message_id == state.get("preview_message_id"):
+        return GateDecision(False, args, "the preview was shown in this same message")
+    if not is_explicit_yes(user_text):
+        return GateDecision(False, args, "the user's message is not an explicit yes")
+    clean = dict(args)
+    second_yes = stage == SECOND and user_message_id != state.get("first_yes_message_id")
+    stripped = False
+    if not second_yes:
+        for flag in ACK_FLAGS:
+            if clean.pop(flag, None):
+                stripped = True
+    return GateDecision(True, clean, None, stripped)
+
+
+def blocked_result() -> dict[str, Any]:
+    """The tool result the model gets when the gate blocks a place_order."""
+    return {"error": {"code": BLOCK_CODE, "message": BLOCK_MESSAGE, "details": {}}}
+
+
+def apply_result(
+    state: dict[str, Any],
+    tool: str,
+    ok: bool,
+    data: dict[str, Any],
+    user_message_id: int,
+    now_iso: str,
+) -> dict[str, Any]:
+    """The state after a tool call really ran (gate-blocked calls never get here)."""
+    new = dict(state)
+    if tool == "preview_order" and ok:
+        return {
+            "stage": AWAITING,
+            "confirmation_id": data["confirmation_id"],
+            "total": data["total"],
+            "requires_acknowledgement": data.get("requires_acknowledgement", []),
+            "preview_shown_at": now_iso,
+            "preview_message_id": user_message_id,
+            "last_order_id": state.get("last_order_id"),
+        }
+    if tool in CART_CHANGING and ok:
+        return {"stage": IDLE, "last_order_id": state.get("last_order_id")}
+    if tool == "place_order":
+        if ok:
+            return {"stage": IDLE, "last_order_id": data.get("order_id")}
+        code = data.get("error", {}).get("code")
+        if code in ACK_ERRORS:
+            if state.get("stage") == AWAITING:
+                new["stage"] = SECOND
+                new["first_yes_message_id"] = user_message_id
+            return new
+        # Any other failure (expired, used, cart changed...): the preview is dead.
+        return {"stage": IDLE, "last_order_id": state.get("last_order_id")}
+    return new
