@@ -69,6 +69,9 @@ class SearchResponse(BaseModel):
     total_matches: int
     applied_filters: dict[str, Any]
     warnings: list[str] = []
+    notes: list[str] = Field(
+        default=[], description="Plain-language remarks, e.g. that a text filter was ignored"
+    )
 
 
 class DishOut(BaseModel):
@@ -107,6 +110,8 @@ class MenuResponse(BaseModel):
     hidden_for_your_safety: list[HiddenDish]
     hidden_count: int
     warnings: list[str] = []
+    notes: list[str] = []
+    applied_filters: dict[str, Any] = {}
 
 
 # --------------------------------- cart ---------------------------------
