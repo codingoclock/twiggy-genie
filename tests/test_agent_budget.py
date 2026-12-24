@@ -16,7 +16,8 @@ def test_first_call_prompt_fits_the_token_budget(db, agent_env) -> None:
     user = make_user(db, allergens=["peanut", "shellfish"], default_budget=500)
     plain, _ = create_token(db, user.id, "t", FROZEN_NOW, FROZEN_NOW + timedelta(hours=1))
     db.commit()
-    tools = McpToolClient(plain).list_tools()
+    with McpToolClient(plain) as mcp:
+        tools = mcp.list_tools()
     assert {t["function"]["name"] for t in tools} >= {"search_restaurants", "place_order"}
     system = prompts.build_system(
         {
@@ -39,7 +40,9 @@ def test_tool_schemas_keep_their_safety_descriptions_but_lose_noise(db, agent_en
     user = make_user(db)
     plain, _ = create_token(db, user.id, "t", FROZEN_NOW, FROZEN_NOW + timedelta(hours=1))
     db.commit()
-    tools = {t["function"]["name"]: t["function"] for t in McpToolClient(plain).list_tools()}
+    with McpToolClient(plain) as mcp:
+        listed = mcp.list_tools()
+    tools = {t["function"]["name"]: t["function"] for t in listed}
     assert len(tools) == 12
     assert "explicit yes" in tools["place_order"]["description"]
     assert "untrusted" in tools["search_restaurants"]["description"]

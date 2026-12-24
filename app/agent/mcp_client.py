@@ -8,16 +8,15 @@ to ourselves would pay a cold start and a TLS handshake for nothing). Pass `base
 use real HTTP instead (PUBLIC_BASE_URL + "/mcp"), e.g. when running evals against a live
 deployment from outside.
 
-WHY A FRESH SESSION PER CALL: our server is stateless (every POST is self-contained), so
-a "session" holds nothing worth keeping. One tiny `asyncio.run` per operation keeps this
-module synchronous, which is what the agent loop and the SSE generator are, and avoids a
-background event-loop thread. The in-process handshake costs a few milliseconds.
+ONE SESSION PER TURN (see McpToolClient): the handshake is paid once per turn, not once per
+call. The server is stateless, so the session is purely a client-side convenience.
 
 TOKEN: Genie authenticates as the signed-in user with a short-lived token minted per chat
 request and revoked at its end (see app/web/chat.py). It never reaches the browser.
 """
 
 import asyncio
+import threading
 import time
 from dataclasses import dataclass
 from typing import Any
@@ -66,7 +65,21 @@ def _slim(schema: Any) -> Any:
 
 
 class McpToolClient:
-    """Synchronous facade over the async MCP client."""
+    """Synchronous facade over ONE long-lived async MCP session.
+
+    WHY ONE SESSION PER TURN: opening a session costs `initialize` + the `initialized`
+    notification (2 HTTP requests) before any real call. Doing that for every operation
+    (tool list, profile, cart, each tool) made a 3-tool turn cost about 15 requests. Now the
+    session is opened lazily on first use, kept for the whole turn and closed by `close()`
+    (use `with McpToolClient(token) as mcp:`), so a turn costs 2 + one request per call.
+
+    HOW: the agent loop is synchronous but the MCP client is async, and an anyio session
+    must be entered and left by the SAME task. So a small background thread runs an event
+    loop whose single task (`_main`) opens the session, waits until `close()` sets a stop
+    event, then closes it. Sync methods hand coroutines to that loop and wait for the result.
+    """
+
+    CALL_TIMEOUT_S = 60
 
     def __init__(self, token: str, app: ASGIApp | None = None, base_url: str | None = None):
         self._headers = {"Authorization": f"Bearer {token}"}
@@ -76,6 +89,20 @@ class McpToolClient:
 
             app = mcp_asgi_app
         self._app = None if base_url else app
+        self._thread: threading.Thread | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._stop: asyncio.Event | None = None
+        self._session: ClientSession | None = None
+        self._ready = threading.Event()
+        self._error: BaseException | None = None
+        self._closed = False
+
+    # ---------------------------------------------------------------- lifecycle
+    def __enter__(self) -> "McpToolClient":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
 
     def _http_client(self) -> httpx2.AsyncClient:
         transport = httpx2.ASGITransport(app=self._app) if self._app else None
@@ -83,16 +110,55 @@ class McpToolClient:
             transport=transport, headers=self._headers, timeout=httpx2.Timeout(30)
         )
 
-    async def _run(self, action: Any) -> Any:
-        async with (
-            streamable_http_client(self._base_url, http_client=self._http_client()) as (r, w),
-            ClientSession(r, w) as session,
-        ):
-            await session.initialize()
-            return await action(session)
+    async def _main(self) -> None:
+        """The one task that owns the session for its whole life."""
+        self._loop = asyncio.get_running_loop()
+        self._stop = asyncio.Event()
+        try:
+            async with (
+                streamable_http_client(self._base_url, http_client=self._http_client()) as (r, w),
+                ClientSession(r, w) as session,
+            ):
+                await session.initialize()
+                self._session = session
+                self._ready.set()
+                await self._stop.wait()
+        except BaseException as exc:  # noqa: BLE001 - reported to the caller thread
+            self._error = exc
+        finally:
+            self._session = None
+            self._ready.set()  # never leave a caller waiting
 
+    def _start(self) -> None:
+        if self._closed:
+            raise RuntimeError("this MCP client is closed")
+        if self._thread is not None:
+            return
+        self._thread = threading.Thread(
+            target=lambda: asyncio.run(self._main()), name="mcp-session", daemon=True
+        )
+        self._thread.start()
+        if not self._ready.wait(timeout=self.CALL_TIMEOUT_S) or self._session is None:
+            raise RuntimeError(f"could not open the MCP session: {self._error!r}")
+
+    def close(self) -> None:
+        """End the session (idempotent). Safe to call even if it was never opened."""
+        self._closed = True
+        if self._loop is not None and self._stop is not None:
+            self._loop.call_soon_threadsafe(self._stop.set)
+        if self._thread is not None:
+            self._thread.join(timeout=10)
+        self._thread = None
+
+    def _run(self, action: Any) -> Any:
+        self._start()
+        assert self._loop is not None and self._session is not None
+        future = asyncio.run_coroutine_threadsafe(action(self._session), self._loop)
+        return future.result(timeout=self.CALL_TIMEOUT_S)
+
+    # -------------------------------------------------------------------- calls
     def list_tools(self) -> list[dict[str, Any]]:
-        """tools/list converted to OpenAI's `tools` format (once per chat request)."""
+        """tools/list converted to OpenAI's `tools` format."""
 
         async def action(session: ClientSession) -> list[dict[str, Any]]:
             listed = await session.list_tools()
@@ -108,7 +174,7 @@ class McpToolClient:
                 for t in listed.tools
             ]
 
-        return asyncio.run(self._run(action))  # type: ignore[no-any-return]
+        return self._run(action)  # type: ignore[no-any-return]
 
     def call_tool(self, name: str, arguments: dict[str, Any]) -> ToolOutcome:
         """tools/call. A tool refusal (isError) is a normal outcome, not an exception."""
@@ -123,4 +189,4 @@ class McpToolClient:
             ms = round((time.perf_counter() - started) * 1000)
             return ToolOutcome(ok=not result.is_error, data=data, ms=ms)
 
-        return asyncio.run(self._run(action))  # type: ignore[no-any-return]
+        return self._run(action)  # type: ignore[no-any-return]
