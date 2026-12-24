@@ -25,6 +25,7 @@
     return node;
   }
   const rupees = (n) => "₹" + n;
+  const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
   // Inline: **bold** and *italic*. Everything else is plain text.
   function inline(parent, text) {
@@ -118,16 +119,17 @@
     const meta = el("div", "meta");
     turn.append(bubble, trace, meta);
     messagesEl.appendChild(turn);
-    return { turn, bubble, trace, meta, text: "", chips: {}, attempts: [], badge: null };
+    return { turn, bubble, trace, meta, text: "", chips: {}, attempts: [], badge: null, done: false, failed: false, ref: "" };
   }
 
   function addChip(t, name, args) {
     const chip = el("details", "chip pending");
-    const summary = el("summary");
+    const summary = el("summary", "chip-line");
     const argText = Object.entries(args || {})
       .map(([k, v]) => `${k}=${typeof v === "string" ? JSON.stringify(v) : v}`)
       .join(", ");
-    summary.textContent = `🔧 ${name}(${argText})`;
+    // The call text may be long: it gets the ellipsis. The result stays visible.
+    summary.appendChild(el("span", "chip-call", `🔧 ${name}(${argText})`));
     const result = el("span", "chip-result", " …");
     summary.appendChild(result);
     chip.appendChild(summary);
@@ -141,6 +143,7 @@
     entry.chip.classList.add(ev.ok ? "ok" : "bad");
     const label = ev.ok ? `✓ ${ev.summary}` : `✗ ${ev.error_code}`;
     entry.result.textContent = ` → ${label} · ${ev.ms} ms`;
+    entry.result.title = ev.summary;
     entry.chip.appendChild(el("pre", "chip-body", ev.ok ? ev.summary : `${ev.error_code}: ${ev.summary}`));
   }
 
@@ -188,10 +191,32 @@
     lastCard = card;
   }
 
+  function httpErrorMessage(status, body) {
+    if (status === 429) return "You're sending messages too fast, try again in a minute.";
+    if (status === 401) return "Your session expired. Please log in again.";
+    if (status === 403) return "That request was blocked. Reload the page and try again.";
+    if (status === 422) return "That message could not be sent (it may be empty or too long).";
+    return (body && body.error && body.error.message) || `Something went wrong (HTTP ${status}).`;
+  }
+
+  // The stream ended without `done`: the connection (or the server function) died.
+  // Retrying is safe: an order still needs a fresh "yes" that passes the server-side gate.
+  function offerRetry(t, text) {
+    t.bubble.classList.add("error-bubble");
+    t.bubble.textContent = `Connection lost${t.ref ? ` (ref: ${t.ref})` : ""}.`;
+    const retry = el("button", "secondary", "Retry");
+    retry.addEventListener("click", () => {
+      retry.remove();
+      send(text);
+    });
+    t.turn.appendChild(retry);
+  }
+
   // ---------------------------------------------------------------- SSE handling
   function handle(t, name, data) {
     if (name === "session") {
       sessionId = data.session_id;
+      t.ref = data.ref;
     } else if (name === "model") {
       t.attempts.push(data);
       showModel(t);
@@ -214,9 +239,14 @@
     } else if (name === "error") {
       t.bubble.classList.add("error-bubble");
       t.bubble.textContent = data.message;
+      t.failed = true;
     } else if (name === "done") {
-      const u = data.usage;
-      t.meta.appendChild(el("span", "muted", ` ${u.llm_calls} LLM · ${u.tool_calls} tools · ${(u.ms / 1000).toFixed(1)}s`));
+      t.done = true;
+      const u = data.usage || {};
+      if (u.llm_calls !== undefined) {
+        const counts = `${plural(u.llm_calls, "LLM call")} · ${plural(u.tool_calls, "tool")} · ${(u.ms / 1000).toFixed(1)}s`;
+        t.meta.appendChild(el("span", "muted", " " + counts));
+      }
       if (!t.text.trim() && !t.bubble.classList.contains("error-bubble")) t.bubble.textContent = "(no reply)";
     }
     scrollDown();
@@ -250,7 +280,8 @@
       });
       if (!res.ok || !res.body) {
         const err = await res.json().catch(() => ({}));
-        handle(t, "error", { message: (err.error && err.error.message) || "Request failed" });
+        handle(t, "error", { message: httpErrorMessage(res.status, err) });
+        t.done = true; // an HTTP error is a complete answer, not a dropped stream
         return;
       }
       const reader = res.body.getReader();
@@ -268,8 +299,9 @@
         }
       }
     } catch (e) {
-      handle(t, "error", { message: "Connection lost. Please try again." });
+      // network error: handled below as "stream ended without done"
     } finally {
+      if (!t.done) offerRetry(t, text);
       const typing = t.bubble.querySelector(".typing");
       if (typing) t.bubble.removeChild(typing);
       setBusy(false);

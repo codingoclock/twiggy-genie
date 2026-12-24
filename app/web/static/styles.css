@@ -77,3 +77,9 @@ body.chat-page { height: 100dvh; display: flex; flex-direction: column; }
   .cart-body { padding: 12px 14px 16px; }
   .chat-col { margin-bottom: 46px; }
 }
+
+/* tool chip: the call text is cut with an ellipsis, the status never wraps */
+.chip-line { display: flex; gap: 4px; white-space: nowrap; list-style: none; }
+.chip-line::-webkit-details-marker { display: none; }
+.chip-call { overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
+.chip-result { flex: 0 0 auto; }
