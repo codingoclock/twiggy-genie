@@ -34,6 +34,11 @@ for _k, _v in {
     "HIGH_VALUE_THRESHOLD": "2000",
     "CART_MAX_QTY_PER_ITEM": "20",
     "SEARCH_DEFAULT_LIMIT": "10",
+    "LLM_TEMPERATURE": "0",
+    "LLM_MAX_TOOL_STEPS": "8",
+    "LLM_TIMEOUT_S": "20",
+    "CHAT_HISTORY_MAX_MESSAGES": "12",
+    "CHAT_RATE_LIMIT_PER_10MIN": "30",
 }.items():
     os.environ[_k] = _v
 
@@ -195,3 +200,20 @@ def mcp_url(engine: Engine, clock: Clock, monkeypatch: pytest.MonkeyPatch) -> It
     server.should_exit = True
     thread.join(timeout=10)
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def agent_env(engine: Engine, clock: Clock, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Point the IN-PROCESS MCP server (tools, bearer auth, clock) at the test database.
+
+    The agent talks to our MCP ASGI app directly (no network), so there is no server to
+    start: patching these three names is all it takes.
+    """
+    from app.mcp import auth as mcp_auth
+    from app.mcp import runtime as mcp_runtime
+
+    factory = sessionmaker(bind=engine, expire_on_commit=False)
+    monkeypatch.setattr(mcp_runtime, "get_sessionmaker", lambda: factory)
+    monkeypatch.setattr(mcp_auth, "get_sessionmaker", lambda: factory)
+    monkeypatch.setattr(mcp_runtime, "now", lambda: clock.now)
+    yield
