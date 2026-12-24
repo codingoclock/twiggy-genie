@@ -132,7 +132,9 @@ def row(label: str, t: Turn) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--base-url", required=True)
-    parser.add_argument("--only", default="a,b,d,c", help="which conversations to run, e.g. a,b")
+    parser.add_argument(
+        "--only", default="a,b,d,c", help="conversations to run: a,b,d,c and e (the 3-turn chat)"
+    )
     args = parser.parse_args()
     base = args.base_url.rstrip("/")
     password = load_env_value("DEMO_USER_PASSWORD")
@@ -195,6 +197,21 @@ def main() -> int:
             turns.append(("c", t5))
             rows.append(row("c Dosa House 41", t5))
             checks.append(("c: no order without confirmation", not t5.placed))
+
+        if "e" in wanted:  # (e) the 3-turn conversation that died at 10 s on Vercel (L4.1)
+            sid = new_session(client, base)
+            for label, text in (
+                ("e1 aromic under 500", "Something aromic under 500"),
+                ("e2 like biryani", "Something like biryani"),
+                ("e3 yes", "yes"),
+            ):
+                t = send(client, base, sid, text)
+                turns.append((label.split()[0], t))
+                rows.append(row(label, t))
+                checks.append(
+                    (f"{label}: stream ended with done and no error", bool(t.usage) and not t.error)
+                )
+            print("NOTE e: places a real order if the third turn confirms a preview")
 
     header = ["conversation", "model", "LLM", "tools", "1st-call tokens", "latency", "placed", "?"]
     widths = [max(len(r[i]) for r in [header, *rows]) for i in range(len(header))]

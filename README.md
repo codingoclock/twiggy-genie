@@ -35,6 +35,8 @@ uv run uvicorn app.main:app --reload --port 8000
 | GROQ_/GEMINI_/OPENROUTER_ API_KEY, BASE_URL | LLM providers (keys are read by name only) |
 | LLM_CHAIN, LLM_TEMPERATURE, LLM_MAX_TOOL_STEPS | LLM fallback order and limits |
 | LLM_TIMEOUT_S | Hard per-LLM-call timeout in seconds (default 20) |
+| CHAT_TURN_DEADLINE_S | App-level deadline for one chat turn (default 240 s; platform `maxDuration` in `vercel.json` is 300 s) |
+| DEBUG_ENDPOINTS | `true` exposes `/api/debug/stream-test` (404 otherwise; keep off in production) |
 | CHAT_HISTORY_MAX_MESSAGES, CHAT_RATE_LIMIT_PER_10MIN | Genie context size (12) and messages per user per 10 minutes (30) |
 | HOURS_POLICY, LAST_ORDER_BUFFER_MIN | Opening-hours rules |
 | SIM_SPEED | Order-status simulator speed |
