@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Chat · Twiggy Genie{% endblock %}
+{% block body_class %}chat-page{% endblock %}
+{% block main %}
+<main class="chat-layout">
+  <section class="chat-col">
+    <div id="messages" class="messages" aria-live="polite"></div>
+    <form id="composer" class="composer" autocomplete="off">
+      <textarea id="input" rows="1" maxlength="2000" placeholder="Ask Genie for food… (Enter to send, Shift+Enter for a new line)" aria-label="Message"></textarea>
+      <button id="send" type="submit">Send</button>
+    </form>
+  </section>
+  <aside id="cart-panel" class="cart-panel">
+    <button id="cart-toggle" class="cart-toggle" type="button">Cart</button>
+    <div class="cart-body">
+      <div id="profile-box" class="profile-box"></div>
+      <h2>Your cart</h2>
+      <div id="cart"></div>
+      <form method="post" action="/chat/new"><button class="secondary" type="submit">New chat</button></form>
+    </div>
+  </aside>
+</main>
+<script type="application/json" id="boot">{{ boot|tojson }}</script>
+{% endblock %}
+{% block scripts %}<script src="/static/chat.js"></script>{% endblock %}

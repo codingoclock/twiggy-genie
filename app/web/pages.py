@@ -155,7 +155,7 @@ def login(
         return templates.TemplateResponse(
             request, "login.html", {"error": LOGIN_ERROR, "email": email}, status_code=401
         )
-    response = RedirectResponse("/profile", status_code=303)
+    response = RedirectResponse("/chat", status_code=303)
     _set_session_cookie(response, user.id)
     return response
 
