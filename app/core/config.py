@@ -29,7 +29,7 @@ class Settings(BaseSettings):
     # Public URL
     public_base_url: str = "http://localhost:8000"
 
-    # LLM providers (blank until L4)
+    # LLM providers
     groq_api_key: str = ""
     groq_base_url: str = "https://api.groq.com/openai/v1"
     gemini_api_key: str = ""
@@ -39,6 +39,12 @@ class Settings(BaseSettings):
     llm_chain: str = ""
     llm_temperature: float = 0
     llm_max_tool_steps: int = 8
+    llm_timeout_s: float = 20  # HARD per-call limit: the probe saw a 90 s hang
+    llm_user_agent: str = "twiggy-genie/1.0"  # Groq sits behind Cloudflare, which blocks bare UAs
+
+    # Genie chat
+    chat_history_max_messages: int = 12
+    chat_rate_limit_per_10min: int = 30
 
     # Commerce rules
     hours_policy: str = "advisory"  # advisory | strict
