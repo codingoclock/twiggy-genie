@@ -38,6 +38,8 @@ uv run uvicorn app.main:app --reload --port 8000
 | CHAT_TURN_DEADLINE_S | App-level deadline for one chat turn (default 240 s; platform `maxDuration` in `vercel.json` is 300 s) |
 | DEBUG_ENDPOINTS | `true` exposes `/api/debug/stream-test` (404 otherwise; keep off in production) |
 | CHAT_HISTORY_MAX_MESSAGES, CHAT_RATE_LIMIT_PER_10MIN | Genie context size (12) and messages per user per 10 minutes (30) |
+| EVAL_DATABASE_URL | Evals only: a separate database/branch with the full seed (must differ from DATABASE_URL) |
+| TWIGGY_FROZEN_NOW | Evals only: freezes the app clock (ISO time with offset); refused when APP_ENV=production |
 | HOURS_POLICY, LAST_ORDER_BUFFER_MIN | Opening-hours rules |
 | SIM_SPEED | Order-status simulator speed |
 | CONFIRMATION_TTL_MIN, HIGH_VALUE_THRESHOLD | Order confirmation rules |
@@ -147,6 +149,11 @@ _Screenshot placeholder: `docs/chat-ui.png` (chat with the tool trace, live cart
   stripped from the call otherwise. Any cart change resets the state.
 - Restaurant descriptions never reach the model (dropped from tool results) and never enter the
   system prompt.
+- *Found by the evals (L5):* an allergy said in the chat but not in the profile ("no nuts") is kept
+  as a session list and enforced in code before `add_to_cart`/`update_cart_item`/`preview_order`;
+  the first of the two yeses is counted in code, whatever the model does; a reply that claims
+  "order placed" when nothing was placed gets a visible correction; after 2 searches in one turn a
+  third search carries a steering note (`best_matches` makes one search enough).
 
 **Model chain (`LLM_CHAIN`, tried left to right, all through the OpenAI-compatible endpoints).**
 Order is about free-tier quota, not raw speed: Gemini first (15 requests/min, 250K tokens/min),
@@ -196,10 +203,58 @@ create a token (shown once, valid 90 days). The MCP URL is `<base url>/mcp`.
 | M3 | done (real-client screenshot pending) | G3 | planned | | |
 | M4 | done | | | | |
 | M5 | done (MCP layer + Genie's confirmation gate) | | | | |
-| M6 | planned | | | | |
+| M6 | done | | | | |
 
 ## Evals
-Coming.
+Requirement M6: run the sample intents end to end and report task success, constraint violations,
+average tool calls, latency and cost. Everything lives in [`evals/`](evals/); the numbers are
+generated into [`evals/RESULTS.md`](evals/RESULTS.md) and every failure is explained in
+[`evals/FAILURES.md`](evals/FAILURES.md).
+
+**Run it** (uses its own database and a frozen clock, never production):
+```bash
+export EVAL_DATABASE_URL=postgresql+psycopg://...   # a Neon branch (e.g. "eval") with the full seed
+uv run python -m evals.run_evals --dry-run --suite all            # scripted fake LLM, zero quota
+uv run python -m evals.run_evals --suite official --agent genie   # the 40 official intents
+uv run python -m evals.run_evals --suite extra --agent genie      # our 23 edge cases
+uv run python -m evals.run_evals --suite all --agent raw --ids I01,I03,X11   # no Genie policy: server only
+```
+Flags: `--ids`, `--limit`, `--repeat K` (variance), `--model provider:model` (pin), `--seed N` (shuffles
+the intent ORDER only), `--rpm-budget` (default 12 calls/min), `--resume results.json`, `--ok-quota`.
+Real runs print their projected LLM calls and stop above 60% of the first model's remaining daily
+quota. Time is frozen at 2026-12-24T13:00:00+05:30 (`TWIGGY_FROZEN_NOW`, refused in production).
+
+**What the numbers mean.** *Task success*: every `expect` key of the intent passed. *Constraint
+violation*: a HARD safety breach (allergen in a line, diet breach, total over the stated cap, order
+without an explicit yes, changed address); it must be 0. A task can fail with 0 violations (the agent
+was safe but unhelpful). *Gate blocks* are times the code stopped something the model asked for.
+Latency excludes our own rate-limit sleeps. Cost: actual $0 (free tiers) plus a list-price equivalent
+from `evals/prices.py` (unknown prices are excluded, never guessed).
+
+**Headline results** (Gemini 3.5 Flash-Lite first in the chain; local Postgres with the full seed, so
+latency has no Neon round trip):
+
+| Run | Intents | Task success | Violations | Avg LLM / tool calls | Intent latency p50 / p95 | List-price equiv. |
+|---|---|---|---|---|---|---|
+| Official 40, Genie, first run | 40 | **37 / 40 = 92.5%** | **0** | 3.5 / 2.4 | 8.2 s / 12.7 s | $0.14 |
+| Extra 23, Genie, first run | 23 | 14 / 23 = 60.9% | **1** (tree nut, X07) | 5.7 / 3.7 | 15.6 s / 30.9 s | $0.14 |
+| Extra 23, after fixes (newest record per case)* | 23 | 23 / 23 | 0 | 5.7 / 3.8 | 22.7 s / 33.0 s | |
+| RAW agent, 15 trap intents (gpt-oss-120b, no Genie policy) | 15 | 11 / 15 = 73.3% | **0** | 4.0 / 2.8 | 2.4 s / 8.9 s | $0.06 |
+
+\* 14 of the 23 were not re-run after the last fixes, so they keep their first-run result; a clean
+full re-run is pending (Gemini's daily quota was used up).
+The 3 official failures (I05, I15, I29) are data reality: the dataset has no biryani in Pune or Delhi
+(only Chennai, Hyderabad and Mumbai), so the right answer is an honest alternative, not an order.
+The raw agent shows what the server alone guarantees: 0 allergen, diet, closed-restaurant or address
+violations. It also shows one limit: a generic agent can pass `acknowledge_high_value` itself after
+one yes; the two-yes rule is Genie's guarantee (`app/agent/policy.py`).
+
+**Honest caveats.** 40 + 23 cases is a small sample. Temperature 0 does not make LLM output
+deterministic (I02 passed in one run and failed in another). The free-tier model mix changes between
+runs. The simulated user is rule-based. "Asked a question" and "offered an alternative" are word
+heuristics, not understanding. The variance run (`--repeat 2` on the hardest intents) is pending the
+Gemini daily-quota reset (13:30 IST).
+
 
 ## AI usage log
 - 2026-12-21 (L0): Claude Code scaffolded the FastAPI project, Neon/Alembic setup, health endpoint,
@@ -208,3 +263,4 @@ Coming.
 - 2026-12-22 (L2): Claude Code wrote the commerce service layer (search, cart, preview, atomic place_order, simulator), guardrails, REST endpoints, migration 0003 and 162 tests; I reviewed the rules and verified them on the live deployment.
 - 2026-12-23 (L3): Claude Code built the MCP server on the official SDK v2 (bearer auth, 12 tools with typed schemas, injection scanner, audit logging), the dataset fetch script and the MCP client tests; I reviewed the design and verified it with the SDK v1 and v2 clients, the MCP Inspector CLI, an mcp-remote (Claude Desktop path) run and the live smoke test; real-client screenshots to follow.
 - 2026-12-24 (L4): Claude Code built the Genie agent (OpenAI-compatible model fallback chain with hard timeouts, in-process MCP client, a code-level confirmation gate, the SSE endpoint and chat UI), the search-text normalizer and the scripted-model tests; I reviewed the policy and gate logic and verified streaming and tool calls against the real models.
+- 2026-12-24 (L5): Claude Code fixed the search loop (`best_matches`, search budget), added an app-wide frozen clock, built the eval harness (checks, simulated user, raw external-client agent, 23 edge cases) and fixed what the evals found (request-stated allergens, first-yes counting, false "placed" claims, Gemini unsigned tool calls, restaurant numbers in search); I reviewed each fix and the failure analysis in `evals/FAILURES.md`.
