@@ -112,7 +112,8 @@ def test_unmatched_text_falls_back_with_a_note(db) -> None:
     user = make_user(db)
     res = search_restaurants(db, user, NOW, dish_query="zzzz", max_price=150)
     assert res.restaurants
-    assert res.notes == ["No dish names matched 'zzzz'; showing other matches for your filters."]
+    assert len(res.notes) == 1 and "No dish in Bengaluru matches 'zzzz'" in res.notes[0]
+    assert res.best_matches == []  # a fallback is not a match
     assert all(d.price <= 150 for r in res.restaurants for d in r.matching_dishes)
 
 
@@ -145,3 +146,31 @@ def test_menu_normalizes_too(db) -> None:
     # Peanut Dosa (veg, spice 3) and Spicy Veg Curry (veg, spice 4); this user has no allergy.
     assert [d.id for d in menu.dishes] == ["D0002", "D0007"]
     assert menu.applied_filters["derived_from_text"] == {"spice_min": 3, "veg_only": True}
+
+
+# ------------------------------------------------------------ restaurant numbers (L5 eval X14)
+@pytest.mark.parametrize(
+    ("raw", "kept"),
+    [
+        ("Dosa House 41", "dosa house 41"),
+        ("order from Spice House 7", "spice house 7"),
+        ("Biryani Express 31 please", "biryani express 31"),
+        ("under 300 dosa house 41", "dosa house 41"),
+    ],
+)
+def test_restaurant_text_keeps_its_number(raw: str, kept: str) -> None:
+    """Every restaurant is named '<Words> <number>'. Stripping the number matched the WRONG one."""
+    assert parse_text(raw, keep_name_numbers=True).text == kept
+    assert normalize(raw, None, None, None, None).query == kept
+
+
+@pytest.mark.parametrize(
+    "raw", ["a dessert under 150", "Rs 250 dishes", "within 30 minutes", "for 2 people under 300"]
+)
+def test_money_and_counts_are_still_dropped_from_restaurant_text(raw: str) -> None:
+    assert not any(ch.isdigit() for ch in parse_text(raw, keep_name_numbers=True).text)
+
+
+def test_dish_text_never_keeps_numbers() -> None:
+    assert parse_text("biryani 41").text == "biryani"
+    assert normalize(None, "biryani 41", None, None, None).dish_query == "biryani"

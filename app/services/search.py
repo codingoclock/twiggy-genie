@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.models import Dish, Restaurant, User
 from app.schemas.commerce import (
+    BestMatch,
     DishOut,
     HiddenDish,
     MatchingDish,
@@ -36,6 +37,35 @@ from app.services.hours import CLOSED_ADMIN, OPEN, is_orderable
 from app.services.query_terms import normalize
 
 MAX_LIMIT = 50
+BEST_MATCH_COUNT = 3
+
+
+def _best_matches(results: list[RestaurantResult]) -> list[BestMatch]:
+    """The top dishes ACROSS restaurants, so one search is enough to act on.
+
+    WHY: per-restaurant lists made the model compare restaurants and search again "for
+    more options" (L4.1 trace: 3 searches before the first add_to_cart). Order: orderable
+    restaurants first, then dish rating, then ETA, price, id (stable). Every dish here
+    already passed check_dish_for_user, so best_matches is safe-only by construction.
+    """
+    pairs = [(r, d) for r in results for d in r.matching_dishes]
+    pairs.sort(
+        key=lambda p: (not p[0].orderable, -p[1].rating, p[1].eta_minutes, p[1].price, p[1].id)
+    )
+    return [
+        BestMatch(
+            dish_id=d.id,
+            name=d.name,
+            restaurant_id=r.id,
+            restaurant=r.name,
+            price=d.price,
+            eta_minutes=d.eta_minutes,
+            spice_level=d.spice_level,
+            veg_type=d.veg_type,
+            orderable=r.orderable,
+        )
+        for r, d in pairs[:BEST_MATCH_COUNT]
+    ]
 
 
 def _unverifiable_warning(user: User) -> list[str]:
@@ -212,10 +242,78 @@ def _search_once(
     )
     return SearchResponse(
         restaurants=returned,
+        best_matches=_best_matches([r for _, r in results]),
         total_matches=len(results),
         applied_filters=applied,
         warnings=_unverifiable_warning(user),
     )
+
+
+FILTER_NAMES = (
+    "cuisine", "veg_only", "max_price", "min_rating", "max_eta_minutes",
+    "spice_min", "spice_max", "jain_only",
+)  # fmt: skip
+
+
+def _relaxed_search(
+    db: Session,
+    user: User,
+    now: datetime,
+    query: str | None,
+    dish_query: str | None,
+    args: dict[str, Any],
+) -> SearchResponse | None:
+    """Keep the TEXT, drop the optional filters. None if that still finds nothing.
+
+    WHY: a model once sent veg_only=true for an EGGETARIAN user asking for "egg biryani";
+    the dish exists in the city but not together with that filter, and "nothing matches"
+    sent the user away empty-handed (L5 eval X09). The user's diet and allergens are never
+    relaxed: they are applied inside _search_once for every call.
+    """
+    dropped = [k for k in FILTER_NAMES if args.get(k)]
+    if not dropped:
+        return None
+    loosened: dict[str, Any] = {**args, **{k: None for k in FILTER_NAMES}, "jain_only": False}
+    wider = _search_once(db, user, now, query=query, dish_query=dish_query, **loosened)
+    if wider.total_matches == 0:
+        return None
+    wider.best_matches = []  # these ignore a filter the user may have asked for
+    wider.notes = [
+        f"'{query or dish_query}' exists in {user.city}, but not together with these filters: "
+        f"{', '.join(dropped)}. The results below IGNORE them (diet and allergies still apply). "
+        "Offer one only if it still suits the user, or search once more with fewer filters."
+    ]
+    wider.applied_filters = {**wider.applied_filters, "ignored_filters": dropped}
+    return wider
+
+
+def _other_city_notes(db: Session, user: User, query: str) -> list[str]:
+    """If the restaurant name matches nothing in the user's city but exists elsewhere, say so.
+
+    WHY: search is city-filtered, so "order from Dosa House 41" (a Pune restaurant) used to look
+    like "no such restaurant". The user deserves the true reason: it exists, but we only deliver
+    inside their city (L5 eval X14).
+    """
+    needle = query.lower()
+    name_match = func.lower(Restaurant.name).contains(needle, autoescape=True)
+    local = db.scalar(
+        select(func.count()).select_from(Restaurant).where(name_match, Restaurant.city == user.city)
+    )
+    if local:
+        return []
+    other = db.execute(
+        select(Restaurant.id, Restaurant.name, Restaurant.city)
+        .where(name_match, Restaurant.city != user.city)
+        .order_by(Restaurant.id)
+        .limit(3)
+    ).all()
+    if not other:
+        return []
+    found = "; ".join(f"{name} ({rid}) is in {city}" for rid, name, city in other)
+    return [
+        f"No restaurant named like '{query}' in {user.city}. {found}. "
+        "Ordering across cities is not supported."
+    ]
 
 
 def search_restaurants(
@@ -259,16 +357,27 @@ def search_restaurants(
     result = _search_once(db, user, now, query=n.query, dish_query=n.dish_query, **args)
     typed = n.query or n.dish_query
     if result.total_matches == 0 and typed:
+        relaxed = _relaxed_search(db, user, now, n.query, n.dish_query, args)
+        if relaxed is not None:
+            result = relaxed
+            typed = None  # the text DID match once the filters were relaxed: no further fallback
+    if result.total_matches == 0 and typed:
         wider = _search_once(db, user, now, query=None, dish_query=None, **args)
         if wider.total_matches:
             wider.notes = [
-                f"No dish names matched '{typed}'; showing other matches for your filters."
+                f"No dish in {user.city} matches '{typed}' for this user (diet, allergens and "
+                "filters applied). The restaurants below are only the closest by your other "
+                "filters, NOT matches: do not search again with other spellings. Tell the user "
+                "and offer one of them, or ask what they would like instead."
             ]
+            wider.best_matches = []  # nothing matched the text, so nothing is "best"
             result = wider
             result.applied_filters = {
                 **result.applied_filters,
                 "ignored_text": typed,
             }
+    if n.query:
+        result.notes = [*result.notes, *_other_city_notes(db, user, n.query)]
     if n.derived:
         result.applied_filters = {**result.applied_filters, "derived_from_text": n.derived}
     return result

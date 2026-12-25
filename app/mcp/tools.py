@@ -164,7 +164,13 @@ def search_restaurants(
         str | None,
         Field(description="Words from a dish NAME only, e.g. 'biryani' (not 'spicy' or 'nice')"),
     ] = None,
-    veg_only: Annotated[bool | None, Field(description="True = vegetarian dishes only")] = None,
+    veg_only: Annotated[
+        bool | None,
+        Field(
+            description="True = vegetarian dishes only. Rarely needed: the user's own diet is "
+            "already applied. Do NOT set it for eggetarian or non-veg users."
+        ),
+    ] = None,
     max_price: Annotated[
         int | None, Field(ge=1, description="Max price per DISH in rupees")
     ] = None,

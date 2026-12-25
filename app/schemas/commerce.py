@@ -64,8 +64,27 @@ class RestaurantResult(BaseModel):
     warnings: list[str] = []
 
 
+class BestMatch(BaseModel):
+    """One dish ACROSS restaurants, with everything needed to act on it in one step."""
+
+    dish_id: str
+    name: str
+    restaurant_id: str
+    restaurant: str
+    price: int
+    eta_minutes: int
+    spice_level: int
+    veg_type: str
+    orderable: bool
+
+
 class SearchResponse(BaseModel):
     restaurants: list[RestaurantResult]
+    best_matches: list[BestMatch] = Field(
+        default=[],
+        description="Top 3 safe dishes across all matching restaurants. Empty when the search "
+        "text matched nothing: then the restaurants list is only a fallback, not a match.",
+    )
     total_matches: int
     applied_filters: dict[str, Any]
     warnings: list[str] = []

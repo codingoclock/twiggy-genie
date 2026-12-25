@@ -20,7 +20,7 @@ FILLER = frozenset(
         "something", "anything", "food", "dish", "dishes", "meal", "order", "me", "some",
         "good", "nice", "tasty", "light", "a", "an", "the", "for", "under", "below", "rupees",
         "rupee", "rs", "inr", "please", "want", "i", "any", "get", "give", "find", "show",
-        "within", "upto", "up", "to", "min", "mins", "minutes", "non", "nonveg",
+        "within", "upto", "up", "to", "min", "mins", "minutes", "non", "nonveg", "from",
     }
 )  # fmt: skip
 
@@ -35,6 +35,12 @@ NON_VEG = re.compile(r"\bnon[\s-]*veg(?:etarian)?\b")
 VEG = re.compile(r"\b(?:pure[\s-]+veg|vegetarian|veggie|veg)\b")
 JAIN = re.compile(r"\bjain\b")
 NUMBER = re.compile(r"[\d₹]+")
+NUMBER_NOT_PROTECTED = re.compile(r"(?<![#\d])[\d₹]+")  # skips the "#41" marker below
+# A number right after one of these is money, time or a count ("under 300", "Rs 250"), not
+# part of a name. Any other number after a word stays: every restaurant is called
+# "<Words> <number>" ("Dosa House 41"), and stripping it matched the WRONG restaurant.
+MONEY_OR_COUNT_WORDS = FILLER | {"than", "budget", "max", "around", "about", "of", "is", "at"}
+NUMBER_AFTER_WORD = re.compile(r"\b([a-z']+)\s+(\d{1,4})\b")
 
 
 @dataclass
@@ -49,8 +55,22 @@ class ParsedText:
     derived: dict[str, object] = field(default_factory=dict)  # for applied_filters
 
 
-def parse_text(raw: str | None) -> ParsedText:
-    """Lowercase, pull out descriptor phrases as filters, drop filler words and numbers."""
+def _protect_name_numbers(text: str) -> str:
+    """Turn "dosa house 41" into "dosa house #41" so the number-stripper below skips it."""
+
+    def mark(m: re.Match[str]) -> str:
+        word, number = m.group(1), m.group(2)
+        return m.group(0) if word in MONEY_OR_COUNT_WORDS else f"{word} #{number}"
+
+    return NUMBER_AFTER_WORD.sub(mark, text)
+
+
+def parse_text(raw: str | None, keep_name_numbers: bool = False) -> ParsedText:
+    """Lowercase, pull out descriptor phrases as filters, drop filler words and numbers.
+
+    keep_name_numbers=True is for the RESTAURANT text (`query`): "Dosa House 41" keeps its 41.
+    Dish text never needs it (no dish name has a number).
+    """
     out = ParsedText()
     if not raw:
         return out
@@ -71,9 +91,11 @@ def parse_text(raw: str | None) -> ParsedText:
     if JAIN.search(text):
         out.jain_only = True
         text = JAIN.sub(" ", text)
-    text = NUMBER.sub(" ", text)
-    words = [w for w in re.findall(r"[a-z']+", text) if w not in FILLER]
-    out.text = " ".join(words)
+    if keep_name_numbers:
+        text = _protect_name_numbers(text)
+    text = NUMBER_NOT_PROTECTED.sub(" ", text)
+    words = [w for w in re.findall(r"[a-z']+|#\d+", text) if w not in FILLER]
+    out.text = " ".join(words).replace("#", "")
     for name in ("spice_min", "spice_max"):
         if getattr(out, name) is not None:
             out.derived[name] = getattr(out, name)
@@ -105,7 +127,7 @@ def normalize(
     spice_max: int | None,
 ) -> Normalized:
     """Clean `query` and `dish_query`; combine what they imply with the explicit filters."""
-    parts = [parse_text(query), parse_text(dish_query)]
+    parts = [parse_text(query, keep_name_numbers=True), parse_text(dish_query)]
     derived: dict[str, object] = {}
     for p in parts:
         derived.update(p.derived)

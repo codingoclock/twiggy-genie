@@ -14,7 +14,7 @@ clients, this is a second wall.)
 import json
 from typing import Any
 
-MAX_RESTAURANTS = 5
+MAX_RESTAURANTS = 3  # best_matches carries the decision; these give context
 MAX_DISHES_PER_RESTAURANT = 3
 MAX_MENU_DISHES = 12
 MAX_HIDDEN_NAMES = 6
@@ -71,7 +71,21 @@ def _search(d: dict[str, Any]) -> dict[str, Any]:
                 **({"warnings": r["warnings"]} if r.get("warnings") else {}),
             }
         )
+    best = [
+        {
+            "dish_id": b["dish_id"],
+            "name": b["name"],
+            "restaurant": b["restaurant"],
+            "restaurant_id": b["restaurant_id"],
+            "price": b["price"],
+            "eta": b["eta_minutes"],
+            "spice": b["spice_level"],
+            "orderable": b["orderable"],
+        }
+        for b in d.get("best_matches", [])
+    ]
     out: dict[str, Any] = {
+        "best_matches": best,
         "restaurants": restaurants,
         "total_matches": d.get("total_matches"),
         "filters": d.get("applied_filters"),
