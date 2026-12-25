@@ -23,6 +23,7 @@ from collections.abc import Callable, Iterator
 from datetime import datetime
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agent import compact, policy, prompts, store
@@ -38,7 +39,7 @@ from app.agent.llm import (
 )
 from app.agent.mcp_client import McpToolClient, ToolOutcome
 from app.core.config import get_settings
-from app.models import AuditEvent, ChatSession, User
+from app.models import AuditEvent, ChatSession, Dish, User
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +53,13 @@ NEED_DETAIL = (
     "and a budget or spice level?"
 )
 CART_TOOLS = {"view_cart", "add_to_cart", "update_cart_item", "clear_cart"}
+# After this many searches in ONE turn, a further search still runs but its result carries a
+# note that steers the model to act. Steer, not fail: a hard error made models loop on errors.
+MAX_SEARCHES_PER_TURN = 2
+SEARCH_BUDGET_NOTE = (
+    "You have already searched twice this turn. Choose from best_matches, add to cart, "
+    "or ask the user ONE question."
+)
 
 
 def _audit(db: Session, user: User, kind: str, payload: dict[str, Any], now: datetime) -> None:
@@ -120,6 +128,13 @@ def run_turn(
         state["stated_budget"] = budget
         store.save_state(db, session, dict(state))
 
+    if policy.note_user_message(state, user_text, user_row.id):
+        store.save_state(db, session, dict(state))  # the first of two yeses is now on record
+    said = policy.stated_allergens(user_text)
+    if said:  # "no nuts": remembered for the whole chat and enforced on cart changes
+        state["session_allergens"] = sorted(set(state.get("session_allergens", [])) | set(said))
+        store.save_state(db, session, dict(state))
+
     # ---- context: tools, profile, cart (all through MCP, like any other client)
     try:
         tools = mcp.list_tools()
@@ -143,7 +158,19 @@ def run_turn(
     )
     messages: list[dict[str, Any]] = [{"role": "system", "content": system}, *history]
 
-    usage = {"llm_calls": 0, "tool_calls": 0, "prompt_tokens": 0, "completion_tokens": 0}
+    usage = {
+        "llm_calls": 0,
+        "tool_calls": 0,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "searches": 0,
+        "search_budget_notes": 0,
+        "gate_blocks": 0,
+        "session_allergen_blocks": 0,
+        "orders_placed": 0,
+        "status_lookups": 0,
+        "false_claims_corrected": 0,
+    }
     first_call_prompt_tokens: int | None = None
     last_model = ""
 
@@ -208,6 +235,10 @@ def run_turn(
         messages.append(store.to_llm_message(_last_row(db, session)))
 
         if not result.tool_calls:
+            if _false_placed_claim(result.text, usage, state):
+                usage["false_claims_corrected"] += 1
+                yield Event("token", {"text": policy.NOT_PLACED_CORRECTION})
+                store.append_to_last_assistant(db, session, policy.NOT_PLACED_CORRECTION)
             finished = True
             break
 
@@ -215,7 +246,7 @@ def run_turn(
             usage["tool_calls"] += 1
             yield from _run_tool(
                 db, user, session, mcp, call.id, call.name, call.arguments, user_text,
-                user_row.id, state, now, messages, expired=out_of_time(),
+                user_row.id, state, now, messages, expired=out_of_time(), usage=usage,
             )  # fmt: skip
     if not finished:
         # The model kept calling tools without ever answering: stop and ask the user.
@@ -240,6 +271,43 @@ def _last_row(db: Session, session: ChatSession) -> Any:
     return store.all_messages(db, session)[-1]
 
 
+def _false_placed_claim(text: str, usage: dict[str, int], state: dict[str, Any]) -> bool:
+    """The reply says an order is placed, but nothing in this turn or chat placed one.
+
+    Skipped when a status lookup ran this turn (the order may be from an earlier session) or
+    when this chat already placed an order (then "your order is placed" can be true).
+    """
+    if not policy.claims_order_placed(text):
+        return False
+    return not (usage["orders_placed"] or usage["status_lookups"] or state.get("last_order_id"))
+
+
+def _session_allergen_conflict(
+    db: Session, mcp: McpToolClient, name: str, args: dict[str, Any], avoid: list[str]
+) -> str | None:
+    """A message for the model if this cart change breaks an allergen said in this chat.
+
+    WHY here and not in the server: MCP tools know only the profile (identity comes from the
+    token). A request-stated allergy lives in the chat, so the agent loop enforces it before
+    the call. add/update check the one dish; preview_order checks the whole cart.
+    """
+    if name in ("add_to_cart", "update_cart_item"):
+        ids = [args["dish_id"]] if args.get("dish_id") and args.get("qty", 1) != 0 else []
+    else:
+        cart = _call_mcp(mcp, "view_cart", {})
+        ids = [i["dish_id"] for i in cart.data.get("items", [])] if cart.ok else []
+    if not ids:
+        return None
+    for dish in db.scalars(select(Dish).where(Dish.id.in_(ids))):
+        hit = sorted(set(avoid) & set(dish.allergens))
+        if hit:
+            return (
+                f"{dish.name} contains {', '.join(hit)}, which the user asked to avoid in this "
+                "chat. Do not add it; choose another dish or remove it from the cart."
+            )
+    return None
+
+
 def _run_tool(
     db: Session,
     user: User,
@@ -254,6 +322,7 @@ def _run_tool(
     now: Callable[[], datetime],
     messages: list[dict[str, Any]],
     expired: bool = False,
+    usage: dict[str, int] | None = None,
 ) -> Iterator[Event]:
     """Run one tool call (through the gate if needed), report it, store its result.
 
@@ -270,6 +339,11 @@ def _run_tool(
         args.setdefault("max_total", state["stated_budget"])
     yield Event("tool_call", {"id": call_id, "name": name, "args": args})
 
+    usage = usage if usage is not None else {}
+    conflict = None  # a message when the call breaks an allergen the user named in this chat
+    if not expired and name in ("add_to_cart", "update_cart_item", "preview_order"):
+        if state.get("session_allergens"):
+            conflict = _session_allergen_conflict(db, mcp, name, args, state["session_allergens"])
     started = time.perf_counter()
     if expired:
         err = {"code": "TURN_DEADLINE", "message": "Out of time for this turn.", "details": {}}
@@ -281,12 +355,29 @@ def _run_tool(
                 db, user, "genie_gate_block",
                 {"tool": name, "reason": decision.reason, "stage": state.get("stage")}, now(),
             )  # fmt: skip
+            usage["gate_blocks"] = usage.get("gate_blocks", 0) + 1
             yield Event("gate", {"tool": name, "reason": decision.reason})
             outcome = ToolOutcome(False, policy.blocked_result(), 0)
         else:
             outcome = _call_mcp(mcp, name, decision.args)
+    elif conflict:
+        _audit(db, user, "genie_session_allergen_block", {"tool": name, "message": conflict}, now())
+        usage["session_allergen_blocks"] = usage.get("session_allergen_blocks", 0) + 1
+        yield Event("gate", {"tool": name, "reason": "session allergen"})
+        err = {"code": "ALLERGEN_CONFLICT", "message": conflict, "details": {}}
+        outcome = ToolOutcome(False, {"error": err}, 0)
     else:
         outcome = _call_mcp(mcp, name, args)
+        if name == "search_restaurants":
+            usage["searches"] = usage.get("searches", 0) + 1
+            if usage["searches"] > MAX_SEARCHES_PER_TURN and outcome.ok:
+                usage["search_budget_notes"] = usage.get("search_budget_notes", 0) + 1
+                notes = [*outcome.data.get("notes", []), SEARCH_BUDGET_NOTE]
+                outcome = ToolOutcome(True, {**outcome.data, "notes": notes}, outcome.ms)
+    if outcome.ok and name == "place_order":
+        usage["orders_placed"] = usage.get("orders_placed", 0) + 1
+    if outcome.ok and name in ("track_order", "list_orders"):
+        usage["status_lookups"] = usage.get("status_lookups", 0) + 1
     ms = outcome.ms or round((time.perf_counter() - started) * 1000)
 
     # Update the state machine (a gate-blocked call changes nothing) and persist it.
@@ -297,6 +388,7 @@ def _run_tool(
         # The stated budget outlives the confirmation machine; an order ends it.
         if name != "place_order" or not outcome.ok:
             new_state["stated_budget"] = state.get("stated_budget")
+        new_state["session_allergens"] = state.get("session_allergens")
         state.clear()
         state.update({k: v for k, v in new_state.items() if v is not None})
         store.save_state(db, session, dict(state))

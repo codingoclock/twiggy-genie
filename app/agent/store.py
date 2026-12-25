@@ -63,6 +63,14 @@ def add_message(
     return row
 
 
+def append_to_last_assistant(db: Session, session: ChatSession, extra: str) -> None:
+    """Add text to the newest assistant message (a correction that was streamed after it)."""
+    row = next((r for r in reversed(all_messages(db, session)) if r.role == "assistant"), None)
+    if row is not None:
+        row.content = {**row.content, "text": (row.content.get("text") or "") + extra}
+        db.commit()
+
+
 def save_state(db: Session, session: ChatSession, state: dict[str, Any]) -> None:
     session.state = state  # a NEW dict each time, so SQLAlchemy sees the change
     db.commit()

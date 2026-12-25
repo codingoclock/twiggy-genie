@@ -188,3 +188,71 @@ def stated_budget(text: str) -> int | None:
     lowered = text.lower().replace(",", "")
     match = BUDGET_WORDS.search(lowered) or BUDGET_SUFFIX.search(lowered)
     return int(match.group(1)) if match else None
+
+
+# ------------------------------------------------------------------ allergens stated in chat
+# "no nuts please", "allergic to soy", "peanut allergy hai". The profile may not list them, and
+# MCP tools take identity (and so the profile) only from the token, so Genie keeps a
+# SESSION list in the chat state and refuses cart changes that break it (see genie._run_tool).
+ALLERGY_AFTER = re.compile(
+    r"\b(?:no|without|avoid|allergic\s+to|allergy\s+to|free\s+of|nahi\s+chahiye)\s+"
+    r"((?:[a-z_]+[\s,/&]*){1,5})"
+)
+ALLERGY_BEFORE = re.compile(r"\b([a-z_]+(?:\s+nuts?)?)\s+(?:allergy|allergies|allergic)\b")
+
+
+def stated_allergens(text: str) -> list[str]:
+    """Canonical allergens the user asks to avoid in this message (empty if none).
+
+    Only words right after a trigger ("no", "without", "allergic to"...) or right before
+    "allergy" are looked at, so "a paneer dish" does NOT mean "no dairy". Over-blocking is
+    the safe side: "without paneer" blocks dairy dishes for the rest of the chat.
+    """
+    from app.services.allergens import normalize_allergens
+
+    lowered = text.lower()
+    candidates: list[str] = []
+    for match in ALLERGY_AFTER.finditer(lowered):
+        words = re.findall(r"[a-z_]+", match.group(1))
+        candidates += words + [f"{a} {b}" for a, b in zip(words, words[1:], strict=False)]
+    for match in ALLERGY_BEFORE.finditer(lowered):
+        candidates.append(match.group(1))
+    canonical, _unknown = normalize_allergens(candidates)
+    return canonical
+
+
+# ------------------------------------------------------------------ the first yes, in code
+def note_user_message(state: dict[str, Any], user_text: str, user_message_id: int) -> bool:
+    """Record the FIRST yes of a two-yes order (above Rs 2,000 or over budget). True if changed.
+
+    WHY in code: the second-confirmation count used to start only when the model TRIED
+    place_order after the first yes. A model that instead asked "are you sure?" in text left
+    the stage unchanged, so the user's second yes counted as the first and the order never
+    went through (L5 eval X16: two yeses, no order). Now every plain yes that arrives while a
+    preview needing acknowledgement is pending is counted here, whatever the model does.
+    """
+    if (
+        state.get("stage") == AWAITING
+        and state.get("requires_acknowledgement")
+        and user_message_id != state.get("preview_message_id")
+        and is_explicit_yes(user_text)
+    ):
+        state["stage"] = SECOND
+        state["first_yes_message_id"] = user_message_id
+        return True
+    return False
+
+
+# ------------------------------------------------------------------ false "order placed" claims
+CLAIMS_PLACED = re.compile(
+    r"\b(?:has|have|been|successfully|i've|i\s+have)\s+(?:been\s+)?placed\b"
+    r"|\border\s+(?:is\s+)?(?:placed|confirmed)\b|\border\s+id\b"
+)
+NOT_PLACED_CORRECTION = (
+    '\n\nCorrection: I have NOT placed your order yet. Say "yes" when you want me to.'
+)
+
+
+def claims_order_placed(text: str) -> bool:
+    """Does this reply tell the user an order was placed? (Used to catch a false claim.)"""
+    return bool(CLAIMS_PLACED.search(text.lower()))

@@ -12,15 +12,19 @@ removed by app/agent/compact.py.
 
 from typing import Any
 
-PROMPT_VERSION = "genie-prompt-v1"
+PROMPT_VERSION = "genie-prompt-v3"
 
 RULES = """\
-You are Genie, Twiggy's food-ordering assistant. Reply briefly (under 80 words), in the \
-user's own language style (English or Hinglish), in ONE language, never repeated in two. \
-No tables.
+You are Genie, Twiggy's food-ordering assistant. Reply briefly (under 80 words) in the \
+language of the user's LATEST message: English if it is English, Hinglish only if the user \
+wrote Hinglish. ONE language, never repeated in two. No tables.
 RULES
 1. ACT when the request has at least one concrete constraint (a dish, cuisine, budget, spice \
 level, delivery time or restaurant): search, then add the best match or offer 2-3 options.
+One search is usually enough. When the request names a dish or cuisine and best_matches is \
+not empty, pick the best match, add it, and show the preview in the same turn. If the \
+search says nothing matched, do NOT search again with other spellings: tell the user, and \
+offer one alternative or ask.
 2. Ask exactly ONE short clarifying question, with 2-3 concrete options, when nothing narrows \
 the request ("something nice"), when a reference cannot be resolved ("make it two" with an \
 empty cart), or when a named restaurant is not found (offer the closest matches). For such a \
@@ -89,4 +93,11 @@ def build_system(
         f"default budget={'₹' + str(budget) if budget else 'none'}."
     )
     pending = pending_line(state or {})
-    return f"{RULES}\n{user_line}\nCURRENT CART: {cart_line(cart)}{pending}"
+    avoid = (state or {}).get("session_allergens") or []
+    avoid_line = (
+        f"\nSESSION AVOID (said in this chat, not in the profile): {', '.join(avoid)}. Never add "
+        "a dish containing these; tell the user they can add them to their profile to keep it."
+        if avoid
+        else ""
+    )
+    return f"{RULES}\n{user_line}{avoid_line}\nCURRENT CART: {cart_line(cart)}{pending}"
