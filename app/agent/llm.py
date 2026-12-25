@@ -48,6 +48,8 @@ NON_STREAMING: set[str] = set()
 
 # Gemini 3 attaches a "thought signature" to each tool call and wants it echoed back.
 GEMINI = "gemini"
+# For a tool call another model made: tells Gemini to skip its signature check.
+UNSIGNED = {"google": {"thought_signature": "skip_thought_signature_validator"}}
 
 
 class LLMRequestError(Exception):
@@ -189,9 +191,24 @@ def provider_messages(messages: list[dict[str, Any]], provider: str) -> list[dic
 
     Only Gemini understands the `extra_content` (thought signature) on a tool call; the
     others may reject an unknown field, so it is stripped for them.
+
+    The reverse also matters (found by the L5 evals, case X09): when Gemini failed with a 503
+    and Groq made the tool call, the next Gemini request replayed a tool call WITHOUT a
+    signature and Gemini answered 400 (and a 400 never falls back, by design). Google's
+    documented way to hand over a history it did not produce is a dummy signature, so every
+    unsigned tool call gets one for Gemini. Verified live: without it 400, with it 200.
     """
     if provider == GEMINI:
-        return messages
+        out = []
+        for m in messages:
+            if m.get("tool_calls"):
+                calls = [
+                    c if c.get("extra_content") else {**c, "extra_content": UNSIGNED}
+                    for c in m["tool_calls"]
+                ]
+                m = {**m, "tool_calls": calls}
+            out.append(m)
+        return out
     out = []
     for m in messages:
         if m.get("tool_calls"):

@@ -333,3 +333,20 @@ def test_estimate_tokens_scales_with_size() -> None:
 
 def test_retract_exists_for_the_ui() -> None:
     assert Retract() is not None
+
+
+def test_gemini_gets_a_dummy_signature_for_tool_calls_another_model_made() -> None:
+    """L5 eval X09: Groq made a tool call after a Gemini 503, then Gemini got it back unsigned
+    and answered 400. Unsigned calls get Google's documented dummy signature; signed ones stay."""
+    signed = {"id": "a", "type": "function", "function": {"name": "t", "arguments": "{}"},
+              "extra_content": {"google": {"thought_signature": "real"}}}  # fmt: skip
+    unsigned = {"id": "b", "type": "function", "function": {"name": "t", "arguments": "{}"}}
+    msgs = [{"role": "assistant", "content": "", "tool_calls": [signed, unsigned]}]
+    calls = provider_messages(msgs, "gemini")[0]["tool_calls"]
+    assert calls[0]["extra_content"]["google"]["thought_signature"] == "real"
+    assert (
+        calls[1]["extra_content"]["google"]["thought_signature"]
+        == "skip_thought_signature_validator"
+    )
+    assert "extra_content" not in msgs[0]["tool_calls"][1]  # the stored history is untouched
+    assert "extra_content" not in provider_messages(msgs, "groq")[0]["tool_calls"][1]
