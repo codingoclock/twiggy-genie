@@ -5,8 +5,10 @@ so the rest of the code never calls os.environ directly. Variable names mirror
 .env.example exactly (case-insensitive match).
 """
 
+from datetime import datetime
 from functools import lru_cache
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -78,6 +80,21 @@ class Settings(BaseSettings):
     # Misc
     app_env: str = "development"
     log_level: str = "INFO"
+
+    # Evals only: freeze the app clock (ISO time with offset). Refused in production.
+    twiggy_frozen_now: str = ""
+
+    # Evals use their OWN database (a Neon branch), never DATABASE_URL.
+    eval_database_url: str = ""
+
+    @model_validator(mode="after")
+    def _no_frozen_clock_in_production(self) -> "Settings":
+        """A frozen clock on a live site would break hours, expiry and order status."""
+        if self.twiggy_frozen_now:
+            if self.app_env == "production":
+                raise ValueError("TWIGGY_FROZEN_NOW is not allowed when APP_ENV=production")
+            datetime.fromisoformat(self.twiggy_frozen_now)  # fail at startup on a typo
+        return self
 
 
 @lru_cache

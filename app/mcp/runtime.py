@@ -11,13 +11,14 @@ import time
 import uuid
 from collections.abc import Callable
 from contextvars import ContextVar
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Any
 
 from mcp.types import CallToolResult, TextContent
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
+from app.core import clock
 from app.core.db import get_sessionmaker
 from app.models import AuditEvent, User
 from app.services.errors import DomainError
@@ -32,8 +33,11 @@ current_user_id: ContextVar[uuid.UUID | None] = ContextVar("current_user_id", de
 
 
 def now() -> datetime:
-    """The clock for tools and auth. A function (not inlined) so tests can freeze it."""
-    return datetime.now(UTC)
+    """The clock for tools and auth: the app-wide clock (app/core/clock.py).
+
+    Kept as a module-level function so tests can still patch it.
+    """
+    return clock.now()
 
 
 def _text(summary: str, data: dict[str, Any] | None) -> str:

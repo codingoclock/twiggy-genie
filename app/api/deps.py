@@ -5,12 +5,13 @@ Every failure returns the same generic 401 so callers can't tell WHY it failed.
 """
 
 import uuid
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
+from app.core import clock
 from app.core.config import get_settings
 from app.core.db import get_db
 from app.core.security import verify_session
@@ -19,7 +20,7 @@ from app.services.tokens import authenticate_bearer
 
 
 def utc_now() -> datetime:
-    return datetime.now(UTC)
+    return clock.now()
 
 
 def _unauthorized() -> HTTPException:
