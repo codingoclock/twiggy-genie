@@ -7,7 +7,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Resp
 from fastapi.staticfiles import StaticFiles
 from starlette.routing import Route
 
-from app.api import commerce, debug, eval_token, health, me
+from app.api import commerce, debug, eval_token, health, me, tracking
 from app.mcp.server import mcp_asgi_app
 from app.services.errors import DomainError
 from app.web import chat, pages
@@ -21,6 +21,7 @@ app.include_router(debug.router)
 app.include_router(me.router)
 app.include_router(eval_token.router)
 app.include_router(commerce.router)
+app.include_router(tracking.router)
 app.include_router(pages.router)
 app.include_router(chat.router)
 # EXACTLY /mcp: a Route (not a Mount), so no /mcp/mcp and no redirect to /mcp/.

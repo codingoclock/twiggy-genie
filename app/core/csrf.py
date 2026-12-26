@@ -32,3 +32,16 @@ def check_origin(request: Request) -> None:
     if settings.app_env != "production" and urlsplit(sent).hostname in ("localhost", "127.0.0.1"):
         return
     raise HTTPException(status_code=403, detail="Forbidden")
+
+
+def check_origin_if_cookie(request: Request) -> None:
+    """Origin check only for COOKIE-authenticated calls.
+
+    A bearer token is not sent automatically by browsers, so a forged cross-site request
+    cannot carry it (nothing to defend). A cookie IS sent automatically, so a request that
+    authenticates by cookie must pass the Origin check. Used on endpoints that serve both
+    API clients (bearer) and the chat page (cookie), like cancel.
+    """
+    if request.headers.get("authorization"):
+        return
+    check_origin(request)
