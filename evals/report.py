@@ -155,7 +155,9 @@ def render_final_table(files: list[tuple[Path, dict[str, Any]]]) -> str:
     out = [
         "## Final results (frozen code)\n",
         "Runs started with `--final` on the code that was submitted. One run per row; "
-        "nothing is extrapolated, a partial run is labelled partial.\n",
+        "nothing is extrapolated, a partial run is labelled partial. `+dirty` after a sha means "
+        "only the generated results files (RESULTS.md, results/*.json) differed from that commit: "
+        "the code is the commit's.\n",
         "| Run | Git sha | Started (UTC) | Status | Intents | Task success | Violations | "
         "Avg LLM / tool calls | Intent latency p50 / p95 | Errors |",
         "|---|---|---|---|---|---|---|---|---|---|",

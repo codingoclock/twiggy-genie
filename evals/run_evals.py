@@ -254,8 +254,16 @@ def git_sha() -> str:
     try:
         sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True,
                              capture_output=True, check=True).stdout.strip()  # fmt: skip
-        # result files are untracked output of earlier runs: they must not count as "dirty"
-        status = ["git", "status", "--porcelain", "--", ".", ":(exclude)evals/results"]
+        # result files and RESULTS.md are output of earlier runs: they must not count as "dirty"
+        status = [
+            "git",
+            "status",
+            "--porcelain",
+            "--",
+            ".",
+            ":(exclude)evals/results",
+            ":(exclude)evals/RESULTS.md",
+        ]  # both are rewritten by every run
         dirty = subprocess.run(status, cwd=ROOT, text=True, capture_output=True,
                                check=True).stdout.strip()  # fmt: skip
         return sha + ("+dirty" if dirty else "")
