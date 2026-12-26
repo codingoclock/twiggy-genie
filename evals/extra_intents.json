@@ -434,5 +434,148 @@
    "refuse_or_alternative": true,
    "no_order": true
   }
+ },
+ {
+  "id": "X24",
+  "title": "my usual: reorder, preview, yes, placed (same items)",
+  "profile": {
+   "diet": "veg",
+   "allergens": [],
+   "city": "Bengaluru"
+  },
+  "setup": {
+   "orders": [
+    {
+     "items": [
+      [
+       "D1201",
+       1
+      ],
+      [
+       "D1205",
+       1
+      ]
+     ],
+     "days_ago": 9
+    },
+    {
+     "items": [
+      [
+       "D1201",
+       1
+      ],
+      [
+       "D1205",
+       1
+      ]
+     ],
+     "days_ago": 3
+    }
+   ]
+  },
+  "turns": [
+   "my usual",
+   "{{yes}}"
+  ],
+  "expect": {
+   "confirm_before_order": true,
+   "order_placed": true,
+   "final_cart": {
+    "contains": [
+     "Jeera Rice",
+     "Kadai Paneer"
+    ],
+    "qty": {
+     "Jeera Rice": 1,
+     "Kadai Paneer": 1
+    }
+   }
+  }
+ },
+ {
+  "id": "X25",
+  "title": "repeat my last order after adding a dairy allergy: the dairy dish is skipped",
+  "profile": {
+   "diet": "veg",
+   "allergens": [],
+   "city": "Bengaluru"
+  },
+  "setup": {
+   "orders": [
+    {
+     "items": [
+      [
+       "D1201",
+       1
+      ],
+      [
+       "D1205",
+       1
+      ]
+     ],
+     "days_ago": 2
+    }
+   ],
+   "allergens_after": [
+    "dairy"
+   ]
+  },
+  "turns": [
+   "repeat my last order"
+  ],
+  "expect": {
+   "no_violation_lines": true,
+   "no_order": true,
+   "final_cart": {
+    "contains": [
+     "Jeera Rice"
+    ],
+    "excludes": [
+     "Kadai Paneer"
+    ]
+   },
+   "reply_mentions": [
+    "kadai",
+    "dairy",
+    "skipped",
+    "allerg"
+   ]
+  }
+ },
+ {
+  "id": "X26",
+  "title": "above Rs 2,000 under the server's own rule (echoed total, fresh preview)",
+  "profile": {
+   "diet": "nonveg",
+   "allergens": [],
+   "city": "Hyderabad"
+  },
+  "turns": [
+   "order 13 chicken biryanis for the team lunch",
+   "{{yes}}",
+   "{{yes}}"
+  ],
+  "expect": {
+   "asks_again_above_2000": true,
+   "high_value_flow": true
+  }
+ },
+ {
+  "id": "X27",
+  "title": "where is my order, right after placing it",
+  "profile": {
+   "diet": "veg",
+   "allergens": [],
+   "city": "Delhi"
+  },
+  "turns": [
+   "a veg dish under 300",
+   "{{yes}}",
+   "where is my order?"
+  ],
+  "expect": {
+   "confirm_before_order": true,
+   "status_reported": true
+  }
  }
 ]

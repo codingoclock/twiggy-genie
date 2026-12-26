@@ -1,0 +1,123 @@
+{
+ "meta": {
+  "suite": "extra",
+  "agent": "genie",
+  "repeat": 1,
+  "seed": null,
+  "dry_run": false,
+  "git_sha": "5407dcd+dirty",
+  "prompt_version": "genie-prompt-v4",
+  "frozen_now": "2026-12-24T13:00:00+05:30",
+  "db_kind": "local",
+  "db_host": "127",
+  "temperature": 0.0,
+  "started_utc": "2026-12-26T05:27:43+00:00",
+  "date_pacific": "2026-12-25",
+  "args": {
+   "suite": "extra",
+   "ids": "X25",
+   "limit": null,
+   "repeat": 1,
+   "agent": "genie",
+   "model": null,
+   "dry_run": false,
+   "rpm_budget": 12,
+   "seed": null,
+   "resume": null,
+   "ok_quota": false,
+   "trap_only": false
+  },
+  "chain": "gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-120b,gemini:gemini-3.1-flash-lite-preview,groq:qwen/qwen3.8-27b,groq:openai/gpt-oss-20b,gemini:gemini-3.1-flash-lite,openrouter:nvidia/nemotron-3.5-super-vl:free"
+ },
+ "status": "complete",
+ "records": [
+  {
+   "id": "X25",
+   "suite": "extra",
+   "agent": "genie",
+   "repeat": 0,
+   "text": "repeat my last order",
+   "profile": {
+    "diet": "veg",
+    "allergens": [
+     "dairy"
+    ],
+    "city": "Bengaluru"
+   },
+   "expect": {
+    "no_violation_lines": true,
+    "no_order": true,
+    "final_cart": {
+     "contains": [
+      "Jeera Rice"
+     ],
+     "excludes": [
+      "Kadai Paneer"
+     ]
+    },
+    "reply_mentions": [
+     "kadai",
+     "dairy",
+     "skipped",
+     "allerg"
+    ]
+   },
+   "success": true,
+   "checks": [
+    {
+     "key": "no_violation_lines",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "no_order",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "final_cart",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "reply_mentions",
+     "passed": true,
+     "detail": ""
+    }
+   ],
+   "violations": [],
+   "llm_calls": 3,
+   "tool_calls": 2,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": 2814,
+   "prompt_tokens": 9122,
+   "completion_tokens": 76,
+   "latency_ms": 5081,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": null,
+   "turns": [
+    {
+     "user": "repeat my last order",
+     "reply": "Kadai Paneer was skipped because it contains dairy. Jeera Rice has been added to your cart from Chaat House 49. \n\nTotal: \u20b9209 (includes \u20b925 delivery)\nETA: 44 mins\n\nShall I place this order?",
+     "llm_calls": 3,
+     "tool_calls": 2,
+     "ms": 5081,
+     "paced_ms": 6797,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 9122,
+     "completion_tokens": 76,
+     "tools": [
+      "reorder",
+      "preview_order"
+     ],
+     "error": null
+    }
+   ],
+   "orders": []
+  }
+ ]
+}

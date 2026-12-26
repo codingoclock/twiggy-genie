@@ -18,6 +18,8 @@ class ToolRecord:
     ok: bool
     data: dict[str, Any]  # the structured tool result (error dict when not ok)
     error_code: str | None = None
+    at: float = 0.0  # time.perf_counter() when the call finished: REAL seconds, whatever the
+    # app clock says (the eval clock is frozen, so audit timestamps cannot measure human gaps)
 
 
 @dataclass
@@ -77,3 +79,4 @@ class Trace:
     orders: list[OrderFact] = field(default_factory=list)
     request_allergens: list[str] = field(default_factory=list)  # stated in the request only
     expect: dict[str, Any] = field(default_factory=dict)
+    past_order_ids: list[str] = field(default_factory=list)  # made by `setup`, not by the agent

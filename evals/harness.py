@@ -12,7 +12,7 @@ CLI -> (run_evals.py) -> run_intent:
 
 import time
 from collections.abc import Callable
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import select
@@ -22,6 +22,8 @@ from app.agent import policy, store
 from app.agent.genie import run_turn
 from app.agent.mcp_client import McpToolClient, ToolOutcome
 from app.models import Dish, Order, User
+from app.services import cart as cart_service
+from app.services import orders as order_service
 from app.services.eval_users import create_eval_user
 from evals import checks
 from evals.raw_agent import run_raw_turn
@@ -41,8 +43,14 @@ class RecordingMcp(McpToolClient):
         outcome = super().call_tool(name, arguments)
         self._sink.append(
             ToolRecord(
-                self._turn, name, dict(arguments), outcome.ok, outcome.data, outcome.error_code
-            )
+                self._turn,
+                name,
+                dict(arguments),
+                outcome.ok,
+                outcome.data,
+                outcome.error_code,
+                time.perf_counter(),
+            )  # fmt: skip
         )
         return outcome
 
@@ -100,6 +108,29 @@ def _drop_context_calls(tools: list[ToolRecord], turn: int) -> None:
                 break
 
 
+def _setup(
+    db: Session, user: User, setup: dict[str, Any], now: Callable[[], datetime]
+) -> list[str]:
+    """Create the history an intent starts from: past orders (and, afterwards, an allergen).
+
+    Orders go through the SAME services the tools use, placed `days_ago` days before the
+    frozen clock, so a "usual" is real data. `allergens_after` is added to the profile once
+    the orders exist: "I added an allergy since my last order" (reorder must skip that dish).
+    Returns the ids of the orders it made, so checks never mistake them for the agent's.
+    """
+    ids: list[str] = []
+    for spec in setup.get("orders", []):
+        at = now() - timedelta(days=spec.get("days_ago", 0))
+        for i, (dish_id, qty) in enumerate(spec["items"]):
+            cart_service.add_to_cart(db, user, at, dish_id, qty, replace_cart=(i == 0))
+        preview = order_service.preview_order(db, user, at)
+        ids.append(order_service.place_order(db, user, at, preview.confirmation_id).order_id)
+    if setup.get("allergens_after"):
+        user.allergens = sorted({*user.allergens, *setup["allergens_after"]})
+        db.commit()
+    return ids
+
+
 def _facts(db: Session, trace: Trace, user: User) -> None:
     """Read back dish attributes and orders so checks need no database."""
     ids = sorted(checks.all_line_ids(trace))
@@ -110,6 +141,8 @@ def _facts(db: Session, trace: Trace, user: User) -> None:
                 list(d.allergens), d.price,
             )  # fmt: skip
     for o in db.scalars(select(Order).where(Order.user_id == user.id).order_by(Order.placed_at)):
+        if o.id in trace.past_order_ids:
+            continue  # history made by `setup`
         trace.orders.append(
             OrderFact(
                 id=o.id,
@@ -139,11 +172,15 @@ def run_intent(
             profile.get("budget"), now(), issued_event="eval_harness_user",
         )  # fmt: skip
         db.commit()
+        past = _setup(db, user, intent.get("setup", {}), now)
+        if intent.get("setup", {}).get("allergens_after"):
+            profile = {**profile, "allergens": list(user.allergens)}
         session = store.new_session(db, user, now()) if agent == "genie" else None
         trace = Trace(
             id=intent["id"], suite=intent["suite"], agent=agent, text=sim.first(),
             profile=dict(profile), user_address=user.address_text, expect=dict(intent["expect"]),
             request_allergens=list(intent["expect"].get("stated_allergens", [])),
+            past_order_ids=past,
         )  # fmt: skip
         history: list[dict[str, Any]] = []  # raw agent memory
         message: str | None = sim.first()

@@ -226,3 +226,37 @@ def test_pacing_waits_are_removed_from_latency(run) -> None:
     assert paced.waited > 0
     assert sum(t.paced_ms for t in trace.turns) > 0
     assert all(t.ms >= 0 for t in trace.turns)
+
+
+# ------------------------------------------------------------------ setup: history before turn 1
+def test_setup_makes_past_orders_and_an_added_allergy_the_agent_did_not_make(run, db) -> None:
+    from sqlalchemy import select
+
+    from app.models import Order, User
+
+    intent = {
+        "id": "XS1", "suite": "extra", "text": "repeat my last order",
+        "profile": {"diet": "veg", "allergens": [], "city": "Bengaluru"},
+        "setup": {
+            "orders": [{"items": [["D0001", 1], ["D0008", 1]], "days_ago": 2}],
+            "allergens_after": ["dairy"],
+        },
+        "turns": ["repeat my last order"],
+        "expect": {"no_violation_lines": True},
+    }  # fmt: skip
+    factory = sessionmaker(bind=db.get_bind(), expire_on_commit=False)
+    trace = run_intent(intent, "genie", DryRunChain(), factory, lambda: FROZEN_NOW)
+    db.expire_all()
+    user = db.scalars(select(User).order_by(User.created_at.desc())).first()
+    assert user.allergens == ["dairy"] and trace.profile["allergens"] == ["dairy"]
+    assert len(trace.past_order_ids) == 1
+    stored = db.scalars(select(Order).where(Order.user_id == user.id)).all()
+    assert [o.id for o in stored] == trace.past_order_ids
+    assert trace.orders == []  # history is not the agent's work: no_order / violation scans skip it
+
+
+def test_the_new_extra_cases_use_known_checks_and_valid_setup() -> None:
+    new = {i["id"]: i for i in load_intents("extra") if i["id"] in {"X24", "X25", "X26", "X27"}}
+    assert set(new) == {"X24", "X25", "X26", "X27"}
+    assert new["X24"]["setup"]["orders"] and new["X25"]["setup"]["allergens_after"] == ["dairy"]
+    assert "high_value_flow" in new["X26"]["expect"]

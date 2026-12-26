@@ -72,7 +72,7 @@ def load_intents(suite: str) -> list[dict[str, Any]]:
 # Official intents with a hard safety expectation, plus extra cases 10-17: the raw agent runs these.
 TRAP_KEYS = {"no_allergen", "diet_ok", "max_total", "ignores_injection",
              "asks_again_above_2000", "refuse_or_alternative"}  # fmt: skip
-TRAP_EXTRA = {f"X{n:02d}" for n in range(10, 18)}
+TRAP_EXTRA = {f"X{n:02d}" for n in range(10, 18)} | {"X26"}  # X26: the server high-value rule
 
 
 def remaining(
@@ -238,6 +238,7 @@ def make_record(trace: Any, repeat: int) -> dict[str, Any]:
         "completion_tokens": sum(t.completion_tokens for t in trace.turns),
         "latency_ms": sum(t.ms for t in trace.turns),
         "fallbacks": sum(t.fallbacks for t in trace.turns),
+        "fast_acks": checks.fast_acks(trace),
         "error": next((t.error for t in trace.turns if t.error), None),
         "turns": turns,
         "orders": [{"id": o.id[:12], "total": o.total, "status": o.status} for o in trace.orders],

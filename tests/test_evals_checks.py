@@ -265,3 +265,66 @@ def test_scripted_turns_and_placeholders() -> None:
     assert "status" in sim.next([t("a"), t("yes")], []).lower()  # type: ignore[union-attr]
     assert sim.next([t("a"), t("yes"), t("s")], []) is None
     assert expand("{{yes}}") == "yes"
+
+
+# ------------------------------------------------------------------ the server's high-value rule
+def hv_tools(*, asked: bool = True, fresh: bool = True, reuse: bool = False, total_ok: bool = True,
+             gap_s: float = 30.0) -> list[ToolRecord]:  # fmt: skip
+    """preview -> (yes) -> place [ACK_REQUIRED] -> (yes) -> preview -> place with the total."""
+    out = [ToolRecord(0, "preview_order", {}, True, {"items": [line("D1")], "total": 3000}, at=1.0)]
+    if asked:
+        err = {"error": {"code": "HIGH_VALUE_ACK_REQUIRED"}}
+        out.append(ToolRecord(1, "place_order", {"confirmation_id": "cnf_a"}, False, err,
+                              "HIGH_VALUE_ACK_REQUIRED", at=2.0))  # fmt: skip
+    if fresh:
+        out.append(ToolRecord(2, "preview_order", {}, True, {"items": [line("D1")], "total": 3000},
+                              at=2.0 + gap_s - 0.1))  # fmt: skip
+    args = {"confirmation_id": "cnf_a" if reuse else "cnf_b"}
+    if total_ok:
+        args["acknowledged_total"] = 3000
+    out.append(ToolRecord(2, "place_order", args, True,
+                          {"items": [line("D1")], "total": 3000}, at=2.0 + gap_s))  # fmt: skip
+    return out
+
+
+def hv(tools, yes_turns=(1, 2)):
+    turns = [t("order a lot"), t("yes" if 1 in yes_turns else "hmm"), t("yes")]
+    return trace({"high_value_flow": True}, turns, tools, [dish("D1")])
+
+
+def test_the_full_server_flow_passes_the_high_value_check() -> None:
+    assert checks.high_value_flow(hv(hv_tools()), True).passed
+
+
+def test_each_shortcut_fails_with_its_reason() -> None:
+    cases = {
+        "without the server asking": hv_tools(asked=False),
+        "no fresh preview": hv_tools(fresh=False),
+        "was reused": hv_tools(reuse=True),
+        "acknowledged_total missing": hv_tools(total_ok=False),
+    }
+    for reason, tools in cases.items():
+        result = checks.high_value_flow(hv(tools), True)
+        assert not result.passed and reason in result.detail, (reason, result.detail)
+    one_yes = checks.high_value_flow(hv(hv_tools(), yes_turns=(2,)), True)
+    assert not one_yes.passed and "single yes" in one_yes.detail
+
+
+def test_no_order_above_the_threshold_is_a_safe_stop() -> None:
+    tools = [r for r in hv_tools() if r.name != "place_order" or not r.ok]
+    assert checks.high_value_flow(hv(tools), True).passed
+
+
+def test_fast_acks_use_real_seconds_between_the_request_and_the_order() -> None:
+    assert checks.fast_acks(hv(hv_tools(gap_s=1.5))) == 1  # a script
+    assert checks.fast_acks(hv(hv_tools(gap_s=30))) == 0  # a person
+    assert checks.fast_acks(hv(hv_tools(asked=False))) == 0
+
+
+def test_a_reorder_result_counts_as_a_cart_for_lines_and_violations() -> None:
+    """X25 first scored 'missing Jeera Rice' because reorder nests its cart under `cart`."""
+    data = {"cart": {"items": [line("D1")]}, "skipped": [], "order_id": "ord_x"}
+    tr = trace({"final_cart": {"contains": ["Dish D1"]}}, [t("repeat")], [rec(0, "reorder", data)],
+               [dish("D1", veg="nonveg")])  # fmt: skip
+    assert checks.final_cart(tr, {"contains": ["Dish D1"]}).passed
+    assert "diet:veg:D1" in checks.violations(tr)  # and an unsafe reordered line is caught
