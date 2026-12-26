@@ -43,6 +43,8 @@ uv run uvicorn app.main:app --reload --port 8000
 | HOURS_POLICY, LAST_ORDER_BUFFER_MIN | Opening-hours rules |
 | SIM_SPEED | Order-status simulator speed |
 | CONFIRMATION_TTL_MIN, HIGH_VALUE_THRESHOLD | Order confirmation rules |
+| ACK_MIN_HUMAN_GAP_S | An acknowledgement sooner than this (default 4 s) after the server asked is allowed but audited as `high_value_fast_ack` |
+| TRACKING_POLL_S, TRACKING_STREAM_MAX_S, TRACKING_PING_S | Live tracking stream: poll every 2 s, live at most 240 s then `reconnect`, `: ping` every 10 s |
 | ETA_SPEED_KMPH, ETA_ROAD_FACTOR, ETA_HANDOVER_MIN | Delivery ETA model |
 | EVAL_TOKEN_TTL_HOURS, EVAL_TOKEN_RATE_LIMIT_PER_MIN | `/api/eval/token` limits |
 | APP_ENV, LOG_LEVEL | Environment and logging |
@@ -60,10 +62,11 @@ All endpoints need `Authorization: Bearer <token>` (or a browser session). Busin
 | PATCH | `/api/cart/items/{dish_id}` | Set quantity (0 removes) |
 | DELETE | `/api/cart` | Empty the cart |
 | POST | `/api/orders/preview` | Validate and price the cart, get a `confirmation_id` (valid 10 min, single use) |
-| POST | `/api/orders` | Place the order `{confirmation_id, acknowledge_high_value, acknowledge_over_budget}` |
+| POST | `/api/orders` | Place the order `{confirmation_id, acknowledged_total, acknowledged_over_budget_total}` (the old `acknowledge_*` booleans are accepted but not enough, see "High-value confirmation") |
 | GET | `/api/orders` | List my orders |
 | GET | `/api/orders/{id}` | Track an order (simulated status and timeline) |
-| POST | `/api/orders/{id}/cancel` | Cancel while PLACED, ACCEPTED or PREPARING |
+| POST | `/api/orders/{id}/cancel` | Cancel while PLACED, ACCEPTED or PREPARING (browser calls also pass an Origin check) |
+| GET | `/api/orders/{id}/events` | Live status as Server-Sent Events (see "Live order tracking") |
 
 Live smoke test: `uv run python scripts/smoke_commerce.py --base-url <url>`.
 
@@ -88,10 +91,26 @@ Live smoke test: `uv run python scripts/smoke_commerce.py --base-url <url>`.
 | `update_cart_item` | Set quantity (0 removes) | no | `dish_id`, `qty` 0-20 |
 | `clear_cart` | Empty the cart | no | none |
 | `preview_order` | Final summary + `confirmation_id` | no | `max_total` |
-| `place_order` | Place the order (needs the id) | no | `confirmation_id` (`cnf_...`), `acknowledge_high_value`, `acknowledge_over_budget` |
+| `place_order` | Place the order (needs the id) | no | `confirmation_id` (`cnf_...`), `acknowledged_total`, `acknowledged_over_budget_total` (legacy booleans `acknowledge_*` are not enough) |
 | `track_order` | Status, timeline, ETA | yes | `order_id` (`ord_...`, optional) |
 | `cancel_order` | Cancel while PLACED/ACCEPTED/PREPARING | no | `order_id` |
 | `list_orders` | Recent orders | yes | `limit` |
+| `get_usual` | Your usual restaurant and dishes (last 90 days) and your last order | yes | none |
+| `reorder` | Put a past order back in the cart; every guardrail runs again, unsafe dishes are skipped and listed; never places an order | no | `order_id` (optional, default: last non-cancelled), `replace_cart` |
+
+### High-value confirmation (above Rs 2,000 or over budget)
+A server cannot see a person, but it can make "ask the user again" the easy path and make a self-acknowledgement deliberate and visible.
+Found by eval X16: a generic agent got `HIGH_VALUE_ACK_REQUIRED` and retried at once, after ONE user yes, and a Rs 3,457 order went through.
+1. `place_order` on a high-value preview answers `HIGH_VALUE_ACK_REQUIRED` (or `OVER_BUDGET_ACK_REQUIRED`), **cancels that `confirmation_id`** and returns `next_step`: ask the user "This order totals Rs N. Do you want to place it?".
+2. Only after their second yes does the agent call `preview_order` again (a NEW id) and `place_order` with **`acknowledged_total` = the exact total**. A bare boolean is refused, a wrong number is `ACK_TOTAL_MISMATCH`, and an acknowledgement on a preview made before the request is not honoured.
+3. An acknowledgement that arrives within `ACK_MIN_HUMAN_GAP_S` of the request is allowed but audited as `high_value_fast_ack` with the gap: we measure before we block.
+4. Genie is the strict layer on top: two separate human yeses are counted in code, and Genie (not the model) sends the re-preview and the total.
+
+### Your usual (G2) and live tracking (G3)
+- `get_usual` / `reorder` read the user's own past orders (cancelled ones never count). Genie's prompt carries one `USUAL:` line; a new chat offers an "Order my usual from ..." chip and the cart panel lists the last 3 orders with a Reorder button. Each only sends a normal chat message: Genie still previews and waits for yes.
+- After an order is placed the chat shows a **tracking card** (progress over PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY, DELIVERED, ETA, a Cancel button while allowed) fed by `GET /api/orders/{id}/events`. The stream recomputes the status every 2 s (it is a pure function of time, so there is nothing to publish) and writes an event only when the stage or the ETA changes; it reconnects itself after 240 s with `Last-Event-ID`.
+
+_Screenshot placeholders: `docs/tracking-card.png` (the live tracking card), `docs/usual-chip.png` (the "Order my usual" chip and Recent orders)._
 
 Live check without an LLM: `uv run python scripts/mcp_smoke.py --base-url https://twiggy-genie-sooty-mu.vercel.app`.
 
@@ -131,7 +150,7 @@ The token goes in an env var so the space in `Bearer <token>` is never a command
 
 ## Genie agent
 Open `/chat` after logging in. Genie is a streaming chat agent that orders food through the
-**same 12 MCP tools** an external client uses (in-process, same bearer-auth middleware, a
+**same 14 MCP tools** an external client uses (in-process, same bearer-auth middleware, a
 short-lived token minted per chat request and revoked when it ends; the browser never sees it).
 
 _Screenshot placeholder: `docs/chat-ui.png` (chat with the tool trace, live cart panel and confirmation card)._
@@ -199,8 +218,8 @@ create a token (shown once, valid 90 days). The MCP URL is `<base url>/mcp`.
 | ID | Status | ID | Status | ID | Status |
 |---|---|---|---|---|---|
 | M1 | done | G1 | done | Bonus | planned |
-| M2 | done | G2 | planned | | |
-| M3 | done (real-client screenshot pending) | G3 | planned | | |
+| M2 | done | G2 | done | | |
+| M3 | done (real-client screenshot pending) | G3 | done | | |
 | M4 | done | | | | |
 | M5 | done (MCP layer + Genie's confirmation gate) | | | | |
 | M6 | done | | | | |
@@ -264,3 +283,4 @@ Gemini daily-quota reset (13:30 IST).
 - 2026-12-23 (L3): Claude Code built the MCP server on the official SDK v2 (bearer auth, 12 tools with typed schemas, injection scanner, audit logging), the dataset fetch script and the MCP client tests; I reviewed the design and verified it with the SDK v1 and v2 clients, the MCP Inspector CLI, an mcp-remote (Claude Desktop path) run and the live smoke test; real-client screenshots to follow.
 - 2026-12-24 (L4): Claude Code built the Genie agent (OpenAI-compatible model fallback chain with hard timeouts, in-process MCP client, a code-level confirmation gate, the SSE endpoint and chat UI), the search-text normalizer and the scripted-model tests; I reviewed the policy and gate logic and verified streaming and tool calls against the real models.
 - 2026-12-24 (L5): Claude Code fixed the search loop (`best_matches`, search budget), added an app-wide frozen clock, built the eval harness (checks, simulated user, raw external-client agent, 23 edge cases) and fixed what the evals found (request-stated allergens, first-yes counting, false "placed" claims, Gemini unsigned tool calls, restaurant numbers in search); I reviewed each fix and the failure analysis in `evals/FAILURES.md`.
+- 2026-12-25 (L6): Claude Code hardened the server-side high-value rule (echoed total, cancelled id, fresh preview, fast-ack audit), added `get_usual`/`reorder` with the chat chip and recent orders, and built the live order-tracking stream and card; I reviewed the rule design and the tests and verified the flows live.
