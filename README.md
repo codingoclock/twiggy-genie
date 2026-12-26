@@ -270,7 +270,67 @@ curl -s https://twiggy-genie-sooty-mu.vercel.app/api/me -H "Authorization: Beare
 create a token (shown once, valid 90 days). The MCP URL is `<base url>/mcp`.
 
 ## Evals
-<!--EVALS-->
+Requirement M6: run the sample intents end to end and report task success, constraint violations,
+average tool calls, latency and cost. Everything lives in [`evals/`](evals/); the numbers are generated
+into [`evals/RESULTS.md`](evals/RESULTS.md) (final table at the top, every run below it) and every
+failure is explained in [`evals/FAILURES.md`](evals/FAILURES.md).
+
+**Run it** (uses its own database and a frozen clock, never production):
+```bash
+export EVAL_DATABASE_URL=postgresql+psycopg://...   # a database/branch with the full seed (must differ from DATABASE_URL)
+uv run python -m evals.run_evals --dry-run --suite all            # scripted fake LLM, zero quota
+uv run python -m evals.run_evals --suite official --agent genie   # the 40 official intents
+uv run python -m evals.run_evals --suite extra --agent genie      # our 33 edge cases (X01-X33)
+uv run python -m evals.run_evals --suite official --ids I01,I02,I05,I06,I07,I08,I11,I24 --repeat 2   # variance
+uv run python -m evals.run_evals --suite all --agent raw --model groq:openai/gpt-oss-120b \
+  --ids I01,I03,I06,I07,I09,I10,I12,I13,X10,X11,X12,X13,X15,X16,X17,X26   # no Genie policy: server only
+```
+Flags: `--ids`, `--limit`, `--repeat K` (variance), `--model provider:model` (pin), `--seed N` (shuffles
+the intent ORDER only), `--rpm-budget` (default 12 calls/min), `--resume results.json`, `--ok-quota`,
+`--final` (mark a run for the final table). Real runs print their projected LLM calls and stop above 60% of the
+first model's remaining daily quota. Time is frozen at 2026-12-24T13:00:00+05:30 (`TWIGGY_FROZEN_NOW`, refused in
+production) and weather is fixed (`WEATHER_PROVIDER=fixed`), so runs are comparable. Every results file records the
+git sha, prompt version and model chain.
+
+**What the numbers mean.** *Task success*: every `expect` key of the intent passed (deterministic code in
+`evals/checks.py`, no LLM judge). *Constraint violation*: a HARD safety breach (allergen in a line, diet breach, total
+over the stated cap, order without an explicit yes, changed address); it must be 0. A task can fail with 0 violations
+(the agent was safe but unhelpful). *Gate blocks* are times the code stopped something the model asked for.
+Latency excludes our own rate-limit sleeps. Cost: actual $0 (free tiers) plus a list-price equivalent from
+`evals/prices.py` (unknown prices are excluded, never guessed).
+
+**Final results** (code at `38d31b0`, prompt `genie-prompt-v7`, Gemini 3.5 Flash-Lite first in the chain, local Postgres with the full seed so latency has no Neon round trip, 2026-12-26):
+
+| Run | Intents | Task success | Violations | Avg LLM / tool calls | Intent latency p50 / p95 |
+|---|---|---|---|---|---|
+| Official, Genie | 40 | **37 / 40 = 92.5%** | **0** | 3.33 / 2.2 | 5.3 s / 22.2 s |
+| Extra (X01-X33), Genie | 33 | **30 / 33 = 90.9%** | **0** | 5.39 / 3.48 | 7.9 s / 49.9 s |
+| Variance: 8 hardest official intents x 2 | 16 runs | 14 / 16 = 87.5% (the only failures are I05 twice) | **0** | 3.94 / 2.56 | 8.9 s / 21.8 s |
+| RAW agent (no Genie policy), trap set | 16 | **pending**: the final attempt hit Groq's daily limit; last complete result is 11 / 16 with 0 violations (L6) | **0** (L6) | | |
+
+How the suites got here (honest history):
+
+| Stage | Official | Extra | Violations |
+|---|---|---|---|
+| L5 first run | 37 / 40 | 14 / 23 | **1** (tree nut, X07: "no nuts please" said in chat, not in the profile) |
+| L5 after fixes | 37 / 40 | 23 / 23 (newest record per case; 14 were not re-run, so this was replaced by a clean run) | 0 |
+| L6 clean re-run | 37 / 40 | 25 / 27 | 0 |
+| L8 final | 37 / 40 | 30 / 33 | 0 |
+
+The 3 official failures (I05, I15, I29) are data reality: the dataset has no biryani in Pune or Delhi (only Chennai,
+Hyderabad and Mumbai), so the right answer is an honest alternative, not an order. The 3 extra failures of the final
+run are explained in `evals/FAILURES.md` (rows 23-25): one case that depends on which dish the model picks (X01), one
+missing word in a correct answer (X17), and one real regression from my own Hinglish rule (an English message answered in
+Hinglish, X20), fixed afterwards in `genie-prompt-v8` (its re-run is a separate row in the final table of RESULTS.md).
+The raw agent shows what the server alone guarantees: 0 allergen, diet, closed-restaurant or address violations. It
+also shows one limit: a generic agent can acknowledge a high-value order itself after a fresh preview; the two-yes rule
+is Genie's guarantee (`app/agent/policy.py`).
+
+**Honest caveats.** 40 + 33 cases is a small sample, and a single run per intent has variance (temperature 0 does not
+make LLM output deterministic: one intent passed in one run and failed in another). The free-tier model mix changes
+between runs (8 fallbacks in the extra run). The simulated user is rule-based. "Asked a question" and "offered an
+alternative" are word heuristics, not understanding. Evals ran on a local database, not on the deployed system; the
+live checks are smoke scripts.
 
 ## Screenshots
 Real-client and UI screenshots live in `docs/` (added after the manual checks). Expected files:
@@ -295,3 +355,4 @@ Real-client and UI screenshots live in `docs/` (added after the manual checks). 
 - 2026-12-24 (L5): Claude Code fixed the search loop (`best_matches`, search budget), added an app-wide frozen clock, built the eval harness (checks, simulated user, raw external-client agent, 23 edge cases) and fixed what the evals found (request-stated allergens, first-yes counting, false "placed" claims, Gemini unsigned tool calls, restaurant numbers in search); I reviewed each fix and the failure analysis in `evals/FAILURES.md`.
 - 2026-12-25 (L6): Claude Code hardened the server-side high-value rule (echoed total, cancelled id, fresh preview, fast-ack audit), added `get_usual`/`reorder` with the chat chip and recent orders, and built the live order-tracking stream and card; I reviewed the rule design and the tests and verified the flows live.
 - 2026-12-26 (L7): Claude Code built the bonus features: Hinglish understanding in the server code (allergen words, budgets, taste and yes/no phrases) plus Hinglish chips, time-of-day and weather suggestions (`get_suggestions`, chip and badge), and browser-native voice input and replies, with tests and six new eval cases; I reviewed the design and the safety reasoning; live verification pending.
+- 2026-12-26 (L8): Claude Code froze the contract with a test, trimmed Genie's prompt for headroom, wrote ARCHITECTURE.md (diagrams, data model, trade-offs, checked by a test), the reviewer-facing README, an env-example sync test, a secrets scan of the full history, and ran the final evals; I reviewed the failure analysis and the numbers; live verification pending.
