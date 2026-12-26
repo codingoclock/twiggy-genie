@@ -15,7 +15,7 @@ from typing import Any
 
 from app.core.clock import IST
 
-PROMPT_VERSION = "genie-prompt-v6"
+PROMPT_VERSION = "genie-prompt-v7"
 
 RULES = """\
 You are Genie, Twiggy's food-ordering assistant. Reply briefly (under 80 words) in the \

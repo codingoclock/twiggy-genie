@@ -126,7 +126,7 @@ def test_no_other_city_note_for_a_local_restaurant(db) -> None:
 
 # ------------------------------------------------------------------ prompt
 def test_prompt_follows_the_users_language_and_lists_session_allergens() -> None:
-    assert prompts.PROMPT_VERSION == "genie-prompt-v6"
+    assert prompts.PROMPT_VERSION == "genie-prompt-v7"
     system = prompts.build_system({"diet": "veg"}, {}, {"session_allergens": ["soy"]})
     assert "style of the user's LATEST message" in system
     assert "Hinglish (Roman script)" in system and "Devanagari" in system

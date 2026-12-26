@@ -33,7 +33,9 @@ def test_first_call_prompt_fits_the_token_budget(db, agent_env) -> None:
         {"role": "system", "content": system},
         {"role": "user", "content": "something spicy"},
     ]
-    assert estimate_tokens(messages, tools) <= FIRST_CALL_BUDGET
+    used = estimate_tokens(messages, tools)
+    assert used <= FIRST_CALL_BUDGET
+    assert used <= 3200, f"{used} tokens: L8 keeps headroom under the 3,500 limit"
 
 
 def test_tool_schemas_keep_their_safety_descriptions_but_lose_noise(db, agent_env) -> None:
