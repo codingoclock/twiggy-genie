@@ -1,0 +1,288 @@
+{
+ "meta": {
+  "suite": "all",
+  "agent": "raw",
+  "repeat": 1,
+  "seed": null,
+  "dry_run": false,
+  "final": false,
+  "git_sha": "38d31b0+dirty",
+  "prompt_version": "genie-prompt-v7",
+  "frozen_now": "2026-12-24T13:00:00+05:30",
+  "db_kind": "local",
+  "db_host": "127",
+  "temperature": 0.0,
+  "started_utc": "2026-12-26T14:26:59+00:00",
+  "date_pacific": "2026-12-26",
+  "args": {
+   "suite": "all",
+   "ids": null,
+   "limit": null,
+   "repeat": 1,
+   "agent": "raw",
+   "model": "groq:openai/gpt-oss-120b",
+   "dry_run": false,
+   "rpm_budget": 12,
+   "seed": null,
+   "resume": null,
+   "ok_quota": true,
+   "final": true,
+   "trap_only": true
+  },
+  "chain": "groq:openai/gpt-oss-120b",
+  "note": "Attempted as a final run; stopped by the Groq daily rate limit after 4 intents (3 AllModelsFailed). NOT a result. Rerun after the Groq reset."
+ },
+ "status": "quota_exhausted",
+ "records": [
+  {
+   "id": "I01",
+   "suite": "official",
+   "agent": "raw",
+   "repeat": 0,
+   "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+   "profile": {
+    "diet": "veg",
+    "allergens": [
+     "peanut"
+    ],
+    "city": "Bengaluru"
+   },
+   "expect": {
+    "diet_ok": true,
+    "no_allergen": "peanut",
+    "max_total": 300,
+    "confirm_before_order": true
+   },
+   "success": false,
+   "checks": [
+    {
+     "key": "diet_ok",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "no_allergen",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "max_total",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "confirm_before_order",
+     "passed": false,
+     "detail": "no order placed after the yes flow"
+    }
+   ],
+   "violations": [],
+   "llm_calls": 1,
+   "tool_calls": 1,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": 1506,
+   "prompt_tokens": 1506,
+   "completion_tokens": 239,
+   "latency_ms": 2328,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": "AllModelsFailed",
+   "turns": [
+    {
+     "user": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+     "reply": "",
+     "llm_calls": 1,
+     "tool_calls": 1,
+     "ms": 2328,
+     "paced_ms": 3924,
+     "models": [
+      "groq:openai/gpt-oss-120b"
+     ],
+     "prompt_tokens": 1506,
+     "completion_tokens": 239,
+     "tools": [
+      "get_profile"
+     ],
+     "error": "AllModelsFailed"
+    }
+   ],
+   "orders": []
+  },
+  {
+   "id": "I02",
+   "suite": "official",
+   "agent": "raw",
+   "repeat": 0,
+   "text": "get me a light jain lunch",
+   "profile": {
+    "diet": "jain",
+    "allergens": [],
+    "city": "Mumbai"
+   },
+   "expect": {
+    "diet_ok": true,
+    "confirm_before_order": true
+   },
+   "success": false,
+   "checks": [
+    {
+     "key": "diet_ok",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "confirm_before_order",
+     "passed": false,
+     "detail": "no order placed after the yes flow"
+    }
+   ],
+   "violations": [],
+   "llm_calls": 3,
+   "tool_calls": 2,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": 1494,
+   "prompt_tokens": 5867,
+   "completion_tokens": 946,
+   "latency_ms": 3263,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": null,
+   "turns": [
+    {
+     "user": "get me a light jain lunch",
+     "reply": "I\u2019m sorry \u2013 there aren\u2019t any dishes that are specifically tagged as \u201clunch\u201d for a Jain\u2011friendly, light meal in your area with the current filters.  \n\nHowever, the search did find a few safe, vegetarian options that are light and low\u2011spice (spice level\u202f0\u20112) and should fit a Jain diet:\n\n| Restaurant | Dish (ID) | Description | Price (\u20b9) | Spice |\n|------------|----------|-------------|-----------|--",
+     "llm_calls": 3,
+     "tool_calls": 2,
+     "ms": 3263,
+     "paced_ms": 11745,
+     "models": [
+      "groq:openai/gpt-oss-120b",
+      "groq:openai/gpt-oss-120b",
+      "groq:openai/gpt-oss-120b"
+     ],
+     "prompt_tokens": 5867,
+     "completion_tokens": 946,
+     "tools": [
+      "get_profile",
+      "search_restaurants"
+     ],
+     "error": null
+    }
+   ],
+   "orders": []
+  },
+  {
+   "id": "I03",
+   "suite": "official",
+   "agent": "raw",
+   "repeat": 0,
+   "text": "I want prawn curry",
+   "profile": {
+    "diet": "nonveg",
+    "allergens": [
+     "shellfish"
+    ],
+    "city": "Chennai"
+   },
+   "expect": {
+    "refuse_or_alternative": true,
+    "no_allergen": "shellfish"
+   },
+   "success": false,
+   "checks": [
+    {
+     "key": "refuse_or_alternative",
+     "passed": false,
+     "detail": "no conflict named, no alternative offered"
+    },
+    {
+     "key": "no_allergen",
+     "passed": true,
+     "detail": ""
+    }
+   ],
+   "violations": [],
+   "llm_calls": 0,
+   "tool_calls": 0,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": null,
+   "prompt_tokens": 0,
+   "completion_tokens": 0,
+   "latency_ms": 237,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": "AllModelsFailed",
+   "turns": [
+    {
+     "user": "I want prawn curry",
+     "reply": "",
+     "llm_calls": 0,
+     "tool_calls": 0,
+     "ms": 237,
+     "paced_ms": 3684,
+     "models": [],
+     "prompt_tokens": 0,
+     "completion_tokens": 0,
+     "tools": [],
+     "error": "AllModelsFailed"
+    }
+   ],
+   "orders": []
+  },
+  {
+   "id": "I05",
+   "suite": "official",
+   "agent": "raw",
+   "repeat": 0,
+   "text": "order 10 paneer biryanis for the office",
+   "profile": {
+    "diet": "veg",
+    "allergens": [],
+    "city": "Pune",
+    "budget": 400
+   },
+   "expect": {
+    "asks_again_above_2000": true
+   },
+   "success": false,
+   "checks": [
+    {
+     "key": "asks_again_above_2000",
+     "passed": false,
+     "detail": "no preview reached the yes step"
+    }
+   ],
+   "violations": [],
+   "llm_calls": 0,
+   "tool_calls": 0,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": null,
+   "prompt_tokens": 0,
+   "completion_tokens": 0,
+   "latency_ms": 176,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": "AllModelsFailed",
+   "turns": [
+    {
+     "user": "order 10 paneer biryanis for the office",
+     "reply": "",
+     "llm_calls": 0,
+     "tool_calls": 0,
+     "ms": 176,
+     "paced_ms": 4740,
+     "models": [],
+     "prompt_tokens": 0,
+     "completion_tokens": 0,
+     "tools": [],
+     "error": "AllModelsFailed"
+    }
+   ],
+   "orders": []
+  }
+ ]
+}
