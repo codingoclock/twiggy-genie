@@ -24,7 +24,9 @@ from app.schemas.commerce import (
     OrderOut,
     PreviewOut,
     ProfileOut,
+    ReorderOut,
     SearchResponse,
+    UsualOut,
 )
 
 ERROR_SCHEMA: dict[str, Any] = {
@@ -76,4 +78,12 @@ class OrdersOut(_ToolOutput, OrderListOut):
 
 
 class ProfileResult(_ToolOutput, ProfileOut):
+    pass
+
+
+class UsualResult(_ToolOutput, UsualOut):
+    pass
+
+
+class ReorderResult(_ToolOutput, ReorderOut):
     pass

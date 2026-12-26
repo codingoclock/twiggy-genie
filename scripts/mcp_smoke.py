@@ -132,7 +132,7 @@ def veg_peanut(city: str = "Bengaluru") -> dict[str, Any]:
 # ------------------------------------------------------------------ scenarios
 async def happy_path(u: Session_) -> None:
     tools = (await u.s.list_tools()).tools
-    record("list_tools: 8 required + 4 extras", len(tools) == 12, f"{len(tools)} tools")
+    record("list_tools: 8 required + 6 extras", len(tools) == 14, f"{len(tools)} tools")
     record(
         "every tool has an outputSchema",
         all(t.output_schema for t in tools),

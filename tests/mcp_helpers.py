@@ -20,7 +20,9 @@ REQUIRED_TOOLS = {
     "track_order",
     "cancel_order",
 }
-EXTRA_TOOLS = {"update_cart_item", "clear_cart", "get_profile", "list_orders"}
+EXTRA_TOOLS = {
+    "update_cart_item", "clear_cart", "get_profile", "list_orders", "get_usual", "reorder",
+}  # fmt: skip
 
 
 @contextlib.asynccontextmanager

@@ -80,7 +80,7 @@ def test_list_tools_exactly_the_contract_plus_extras(mcp_url, db) -> None:
 
     tools = run_as(mcp_url, token, scenario)
     assert {t.name for t in tools} == REQUIRED_TOOLS | EXTRA_TOOLS
-    assert len(tools) == 12
+    assert len(tools) == 14
     for t in tools:
         assert t.description and len(t.description) > 40, t.name
         assert t.input_schema["type"] == "object", t.name
@@ -102,6 +102,7 @@ def test_annotations_are_correct(mcp_url, db) -> None:
         "track_order",
         "list_orders",
         "get_profile",
+        "get_usual",
     }
     for name, a in ann.items():
         assert a.read_only_hint is (name in read_only), name
@@ -228,11 +229,13 @@ def test_structured_content_validates_against_every_output_schema(mcp_url, db) -
         results["place_order"] = placed
         results["track_order"] = await call(session, "track_order")
         results["list_orders"] = await call(session, "list_orders")
+        results["reorder"] = await call(session, "reorder")
         results["cancel_order"] = await call(
             session, "cancel_order", order_id=data(placed)["order_id"]
         )
         await call(session, "add_to_cart", dish_id="D0001")
         results["clear_cart"] = await call(session, "clear_cart")
+        results["get_usual"] = await call(session, "get_usual")
         return schemas, results
 
     schemas, results = run_as(mcp_url, token, scenario)
@@ -304,7 +307,7 @@ def test_modern_2026_protocol_path_works_and_is_authenticated(mcp_url, db) -> No
             return tools, blocked
 
     tools, blocked = asyncio.run(modern(token))
-    assert len(tools.tools) == 12
+    assert len(tools.tools) == 14
     assert blocked.is_error and blocked.structured_content["error"]["code"] == "ALLERGEN_CONFLICT"
 
     # Same gate for the modern era: a bad token is a 401 before the SDK sees anything.

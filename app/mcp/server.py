@@ -80,6 +80,8 @@ TOOLS: list[tuple[Callable[..., Any], str, ToolAnnotations]] = [
         read_only_hint=False, destructive_hint=True, idempotent_hint=True, open_world_hint=False
     )),
     (tools.list_orders, tools.LIST_ORDERS_DESCRIPTION, READ_ONLY),
+    (tools.get_usual, tools.USUAL_DESCRIPTION, READ_ONLY),
+    (tools.reorder, tools.REORDER_DESCRIPTION, WRITES),
 ]  # fmt: skip
 
 for fn, description, annotations in TOOLS:
