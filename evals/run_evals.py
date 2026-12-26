@@ -45,6 +45,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--out", default=str(ROOT / "evals" / "results"))
     p.add_argument("--ok-quota", action="store_true", help="I approved a run that is >60%% quota")
     p.add_argument("--final", action="store_true", help="mark this run as a FINAL result")
+    p.add_argument(
+        "--with-history",
+        action="store_true",
+        help="give intents without a setup one past order (L8.1: reorder gate check)",
+    )
     p.add_argument("--trap-only", action="store_true", help="raw agent: only the trap intents")
     return p.parse_args(argv)
 
@@ -292,6 +297,9 @@ def main(argv: list[str] | None = None) -> int:
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
     intents = select(load_intents(args.suite), args)
+    if args.with_history:  # the live smoke found the bug only on accounts WITH past orders
+        for i in intents:
+            i.setdefault("setup", {"orders": [{"items": [["D1201", 1]], "days_ago": 3}]})
     if not intents:
         sys.exit("No intents selected.")
 
