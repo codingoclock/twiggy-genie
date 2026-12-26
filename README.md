@@ -45,16 +45,16 @@ Without the token, `POST /mcp` answers 401. Live check without any LLM:
 |---|---|---|---|---|
 | M1 | Commerce API: search, menu, cart, preview, order, status | done | `app/api/commerce.py`, `app/services/` | REST tests, `scripts/smoke_commerce.py` |
 | M2 | Guardrails: allergens, diet, closed restaurants, budgets | done | `app/services/guardrails.py` | exhaustive test of all 3,000 dishes against every profile |
-| M3 | MCP server at `/mcp` with bearer auth | done (real-client screenshots pending) | `app/mcp/` | MCP client tests, `scripts/mcp_smoke.py`, Inspector |
+| M3 | MCP server at `/mcp` with bearer auth | done (verified live on 27 Dec with MCP Inspector) | `app/mcp/` | MCP client tests, `scripts/mcp_smoke.py`, Inspector |
 | M4 | Confirmation id, single use, 10 min | done | `app/services/orders.py::place_order` | order tests, concurrency test |
 | M5 | Genie agent with a confirmation gate | done | `app/agent/` (`policy.py` is the gate) | scripted-model tests, evals |
 | M6 | Evals: reproducible script, honest numbers | done | `evals/` | `evals/RESULTS.md`, `evals/FAILURES.md` |
 | G1 | Prompt-injection defence | done | `app/services/injection.py` + code-level limits | injection tests, trap evals |
 | G2 | "My usual" and reorder | done | `app/services/preferences.py` | tests, eval X24/X25 |
-| G3 | Live order tracking and cancel | done | `app/api/tracking.py`, `app/services/simulator.py` | tests; live check pending |
-| Bonus | Hinglish | done (live check pending) | `app/agent/policy.py`, `app/services/query_terms.py` | `tests/test_hinglish.py`, evals X28-X31 |
-| Bonus | Time and weather suggestions | done (live check pending) | `app/services/suggestions.py` | `tests/test_suggestions.py`, evals X32-X33 |
-| Bonus | Voice (browser speech) | done (live check pending) | `app/web/static/voice.js` | Node tests for the helpers; manual check pending |
+| G3 | Live order tracking and cancel | done | `app/api/tracking.py`, `app/services/simulator.py` | tests; verified live on 27 Dec |
+| Bonus | Hinglish | done (verified live on 27 Dec) | `app/agent/policy.py`, `app/services/query_terms.py` | `tests/test_hinglish.py`, evals X28-X31 |
+| Bonus | Time and weather suggestions | done (verified live on 27 Dec) | `app/services/suggestions.py` | `tests/test_suggestions.py`, evals X32-X33 |
+| Bonus | Voice (browser speech) | done (verified live on 27 Dec) | `app/web/static/voice.js` | Node tests for the helpers; verified live on 27 Dec |
 | Bonus | Group orders | **not built** (future work) | design in [ARCHITECTURE.md](ARCHITECTURE.md) | n/a |
 
 ## Setup
@@ -161,12 +161,12 @@ Found by eval X16: a generic agent got `HIGH_VALUE_ACK_REQUIRED` and retried at 
 - `get_usual` / `reorder` read the user's own past orders (cancelled ones never count). Genie's prompt carries one `USUAL:` line; a new chat offers an "Order my usual from ..." chip and the cart panel lists the last 3 orders with a Reorder button. Each only sends a normal chat message: Genie still previews and waits for yes.
 - After an order is placed the chat shows a **tracking card** (progress over PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY, DELIVERED, ETA, a Cancel button while allowed) fed by `GET /api/orders/{id}/events`. The stream recomputes the status every 2 s (it is a pure function of time, so there is nothing to publish) and writes an event only when the stage or the ETA changes; it reconnects itself after 240 s with `Last-Event-ID`.
 
-_Screenshot placeholders: `docs/tracking-card.png` (the live tracking card), `docs/usual-chip.png` (the "Order my usual" chip and Recent orders)._
-
 Live check without an LLM: `uv run python scripts/mcp_smoke.py --base-url https://twiggy-genie-sooty-mu.vercel.app`.
 
 ### Connect a client
 Replace `<YOUR_TOKEN>` with a token from the section above.
+
+**Verified with a real client:** the MCP Inspector (see Screenshots). The Claude Desktop and Cursor snippets below are optional instructions that were not part of the live verification.
 
 **MCP Inspector** (`npx @modelcontextprotocol/inspector`): Transport Type `Streamable HTTP`, URL
 `https://twiggy-genie-sooty-mu.vercel.app/mcp`, open "Authentication" and add the custom header `Authorization` =
@@ -203,8 +203,6 @@ The token goes in an env var so the space in `Bearer <token>` is never a command
 Open `/chat` after logging in. Genie is a streaming chat agent that orders food through the
 **same 15 MCP tools** an external client uses (in-process, same bearer-auth middleware, a
 short-lived token minted per chat request and revoked when it ends; the browser never sees it).
-
-_Screenshot placeholder: `docs/chat-ui.png` (chat with the tool trace, live cart panel and confirmation card)._
 
 **Ask versus act.**
 - *Prompt (best effort):* act when the request has one concrete constraint (dish, cuisine,
@@ -254,8 +252,6 @@ Three bonuses are built. None of them can bypass a safety rule: they only change
 **Privacy.** We never record or upload audio. In Chrome, speech recognition is done by the browser vendor's service, so your audio goes to them, not to us. Only the text you send reaches our server.
 
 **Not built: group orders.** One cart shared by several people needs a new data model (group, guests, per-guest items), a share link and per-guest safety checks (each guest's own allergens and diet). That is too much to do safely in the time left, and a half-safe version would be worse than none. Design sketch (future work): tables `groups(id, owner_user_id, share_token_hash, expires_at)`, `group_members(group_id, user_id)` and `group_items(group_id, user_id, dish_id, qty)`; the owner shares a link, each guest signs in and adds items under their OWN token, so every item is checked against THAT guest's allergens and diet by the same `check_dish_for_user`; only the owner can preview and place, and the confirmation id covers the whole group cart. Why it is hard: one restaurant per group, concurrent edits, and a safety check per guest at preview time.
-
-**Manual checks still pending (after L8):** Hinglish order in the chat UI, suggestion chip and weather badge, voice on Chrome desktop and Android Chrome. Screenshots to add: `docs/hinglish-chat.png`, `docs/suggestion-chip-weather.png`, `docs/voice-mic.png`.
 
 ## How to get an MCP test token
 **Option 1: the grader endpoint.** Creates a fresh user and returns a bearer token:
@@ -335,9 +331,28 @@ alternative" are word heuristics, not understanding. Evals ran on a local databa
 live checks are smoke scripts.
 
 ## Screenshots
-Real-client and UI screenshots live in `docs/` (added after the manual checks). Expected files:
-`docs/chat-ui.png`, `docs/tracking-card.png`, `docs/usual-chip.png`, `docs/hinglish-chat.png`,
-`docs/suggestion-chip-weather.png`, `docs/voice-mic.png`, `docs/claude-desktop.png`, `docs/mcp-inspector.png`, `docs/cursor.png`.
+All taken on the live site on 27 Dec.
+
+![Chat UI](docs/chat-ui.png)
+*Chat with the tool trace, the live cart panel and the confirmation card.*
+
+![Tracking card](docs/tracking-card.png)
+*The live tracking card after an order is placed, with the Cancel button.*
+
+![Usual chip](docs/usual-chip.png)
+*The "Order my usual" chip and the Recent orders list.*
+
+![Hinglish chat](docs/hinglish-chat.png)
+*A Hinglish order understood end to end.*
+
+![Suggestion chip and weather](docs/suggestion-chip-weather.png)
+*The time-and-weather suggestion chip and weather badge.*
+
+![MCP Inspector](docs/mcp-inspector.png)
+*MCP Inspector connected to `/mcp`: 15 tools listed and a `search_restaurants` result.*
+
+![MCP Inspector tool](docs/mcp-inspector-tool.png)
+*The `search_restaurants` tool schema and description as the Inspector shows it.*
 
 ## Known limits
 - Free-tier LLM quotas (Gemini 500 requests a day, Groq 100 a day per model) bound chat capacity; if every model is exhausted, Genie says so while the MCP server and REST API (no LLM) keep working.
@@ -353,9 +368,9 @@ Real-client and UI screenshots live in `docs/` (added after the manual checks). 
   CI and pre-commit config; I reviewed the code and verified DB connectivity and tests.
 - 2026-12-22 (L1): Claude Code wrote the schema, migration, seed, auth, token and eval-token code and tests; I reviewed each file, ran the tests against Postgres, and verified the live endpoints.
 - 2026-12-22 (L2): Claude Code wrote the commerce service layer (search, cart, preview, atomic place_order, simulator), guardrails, REST endpoints, migration 0003 and 162 tests; I reviewed the rules and verified them on the live deployment.
-- 2026-12-23 (L3): Claude Code built the MCP server on the official SDK v2 (bearer auth, 12 tools with typed schemas, injection scanner, audit logging), the dataset fetch script and the MCP client tests; I reviewed the design and verified it with the SDK v1 and v2 clients, the MCP Inspector CLI, an mcp-remote (Claude Desktop path) run and the live smoke test; real-client screenshots to follow.
+- 2026-12-23 (L3): Claude Code built the MCP server on the official SDK v2 (bearer auth, 12 tools with typed schemas, injection scanner, audit logging), the dataset fetch script and the MCP client tests; I reviewed the design and verified it with the SDK v1 and v2 clients, the MCP Inspector CLI, an mcp-remote (Claude Desktop path) run and the live smoke test; real-client verification was done live on 27 Dec with the MCP Inspector.
 - 2026-12-24 (L4): Claude Code built the Genie agent (OpenAI-compatible model fallback chain with hard timeouts, in-process MCP client, a code-level confirmation gate, the SSE endpoint and chat UI), the search-text normalizer and the scripted-model tests; I reviewed the policy and gate logic and verified streaming and tool calls against the real models.
 - 2026-12-24 (L5): Claude Code fixed the search loop (`best_matches`, search budget), added an app-wide frozen clock, built the eval harness (checks, simulated user, raw external-client agent, 23 edge cases) and fixed what the evals found (request-stated allergens, first-yes counting, false "placed" claims, Gemini unsigned tool calls, restaurant numbers in search); I reviewed each fix and the failure analysis in `evals/FAILURES.md`.
 - 2026-12-25 (L6): Claude Code hardened the server-side high-value rule (echoed total, cancelled id, fresh preview, fast-ack audit), added `get_usual`/`reorder` with the chat chip and recent orders, and built the live order-tracking stream and card; I reviewed the rule design and the tests and verified the flows live.
-- 2026-12-26 (L7): Claude Code built the bonus features: Hinglish understanding in the server code (allergen words, budgets, taste and yes/no phrases) plus Hinglish chips, time-of-day and weather suggestions (`get_suggestions`, chip and badge), and browser-native voice input and replies, with tests and six new eval cases; I reviewed the design and the safety reasoning; live verification pending.
-- 2026-12-26 (L8): Claude Code froze the contract with a test, trimmed Genie's prompt for headroom, wrote ARCHITECTURE.md (diagrams, data model, trade-offs, checked by a test), the reviewer-facing README, an env-example sync test, a secrets scan of the full history, and ran the final evals; I reviewed the failure analysis and the numbers; live verification pending.
+- 2026-12-26 (L7): Claude Code built the bonus features: Hinglish understanding in the server code (allergen words, budgets, taste and yes/no phrases) plus Hinglish chips, time-of-day and weather suggestions (`get_suggestions`, chip and badge), and browser-native voice input and replies, with tests and six new eval cases; I reviewed the design and the safety reasoning; verified live on 27 Dec (chat UI, tracking and cancel, usual, Hinglish, suggestions, voice, MCP Inspector).
+- 2026-12-26 (L8): Claude Code froze the contract with a test, trimmed Genie's prompt for headroom, wrote ARCHITECTURE.md (diagrams, data model, trade-offs, checked by a test), the reviewer-facing README, an env-example sync test, a secrets scan of the full history, and ran the final evals; I reviewed the failure analysis and the numbers; verified live on 27 Dec (chat UI, tracking and cancel, usual, Hinglish, suggestions, voice, MCP Inspector).
