@@ -43,7 +43,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p.add_argument("--seed", type=int, help="shuffle the intent ORDER (LLM output stays random)")
     p.add_argument("--resume", help="a results JSON: skip intents it already holds")
     p.add_argument("--out", default=str(ROOT / "evals" / "results"))
-    p.add_argument("--ok-quota", action="store_true", help="I approved a run that is >60% quota")
+    p.add_argument("--ok-quota", action="store_true", help="I approved a run that is >60%% quota")
+    p.add_argument("--final", action="store_true", help="mark this run as a FINAL result")
     p.add_argument("--trap-only", action="store_true", help="raw agent: only the trap intents")
     return p.parse_args(argv)
 
@@ -253,8 +254,10 @@ def git_sha() -> str:
     try:
         sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True,
                              capture_output=True, check=True).stdout.strip()  # fmt: skip
-        dirty = subprocess.run(["git", "status", "--porcelain"], cwd=ROOT, text=True,
-                               capture_output=True, check=True).stdout.strip()  # fmt: skip
+        # result files are untracked output of earlier runs: they must not count as "dirty"
+        status = ["git", "status", "--porcelain", "--", ".", ":(exclude)evals/results"]
+        dirty = subprocess.run(status, cwd=ROOT, text=True, capture_output=True,
+                               check=True).stdout.strip()  # fmt: skip
         return sha + ("+dirty" if dirty else "")
     except Exception:
         return "unknown"
@@ -286,7 +289,8 @@ def main(argv: list[str] | None = None) -> int:
 
     meta: dict[str, Any] = {
         "suite": args.suite, "agent": args.agent, "repeat": args.repeat, "seed": args.seed,
-        "dry_run": args.dry_run, "git_sha": git_sha(), "prompt_version": PROMPT_VERSION,
+        "dry_run": args.dry_run, "final": args.final, "git_sha": git_sha(),
+        "prompt_version": PROMPT_VERSION,
         "frozen_now": FROZEN_NOW, "db_kind": db_kind, "db_host": host,
         "temperature": get_settings().llm_temperature,
         "started_utc": datetime.now(ZoneInfo("UTC")).isoformat(timespec="seconds"),

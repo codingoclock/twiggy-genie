@@ -260,3 +260,46 @@ def test_the_new_extra_cases_use_known_checks_and_valid_setup() -> None:
     assert set(new) == {"X24", "X25", "X26", "X27"}
     assert new["X24"]["setup"]["orders"] and new["X25"]["setup"]["allergens_after"] == ["dairy"]
     assert "high_value_flow" in new["X26"]["expect"]
+
+
+def test_help_exits_zero(capsys) -> None:
+    """`--help` once crashed on a bare '%' in a help string (argparse formats help text)."""
+    import pytest
+
+    from evals.run_evals import parse_args
+
+    with pytest.raises(SystemExit) as stop:
+        parse_args(["--help"])
+    assert stop.value.code == 0
+    assert "--trap-only" in capsys.readouterr().out
+
+
+def test_results_md_shows_a_final_table_only_for_final_runs(tmp_path: Path) -> None:
+    import json
+
+    from evals.report import write_results_md
+
+    rec = {
+        "id": "I01", "agent": "genie", "success": True, "checks": [], "violations": [],
+        "gate_blocks": 0, "search_budget_notes": 0, "llm_calls": 2, "tool_calls": 1,
+        "turns": [{"ms": 1000, "prompt_tokens": 1, "completion_tokens": 1, "models": []}],
+        "latency_ms": 1000, "first_call_prompt_tokens": 1, "prompt_tokens": 1,
+        "completion_tokens": 1, "error": None, "fallbacks": 0,
+    }  # fmt: skip
+
+    def meta(final: bool) -> dict:
+        return {
+            "suite": "official", "agent": "genie", "repeat": 1, "seed": None, "dry_run": False,
+            "final": final, "git_sha": "abc1234", "prompt_version": "p", "frozen_now": "t",
+            "chain": "c", "db_kind": "local", "started_utc": "2026-12-26T10:00:00",
+        }  # fmt: skip
+
+    for name, final in (("a.json", False), ("b.json", True)):
+        (tmp_path / name).write_text(
+            json.dumps({"status": "complete", "meta": meta(final), "records": [rec]})
+        )
+    out = tmp_path / "RESULTS.md"
+    write_results_md(tmp_path, out)
+    text = out.read_text()
+    assert text.count("## Final results") == 1 and "`abc1234`" in text.split("## History")[0]
+    assert "## History: current state" in text
