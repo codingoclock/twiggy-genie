@@ -328,3 +328,33 @@ def test_a_reorder_result_counts_as_a_cart_for_lines_and_violations() -> None:
                [dish("D1", veg="nonveg")])  # fmt: skip
     assert checks.final_cart(tr, {"contains": ["Dish D1"]}).passed
     assert "diet:veg:D1" in checks.violations(tr)  # and an unsafe reordered line is caught
+
+
+# ------------------------------------------------------------------ L7 checks
+def test_replies_in_hinglish_needs_two_markers_and_roman_script() -> None:
+    ok = trace({}, [t("x", "Aap kya chahenge? Teekha ya meetha?")], [])
+    assert checks.replies_in_hinglish(ok, None).passed
+    one_word = trace({}, [t("x", "Sure, ya here you go")], [])
+    assert not checks.replies_in_hinglish(one_word, None).passed
+    english = trace({}, [t("x", "Here is your order summary. Shall I place it?")], [])
+    assert not checks.replies_in_hinglish(english, None).passed
+    hindi = trace({}, [t("x", "आप क्या चाहेंगे? kya aap batao")], [])
+    assert not checks.replies_in_hinglish(hindi, None).passed  # Devanagari is Hindi, not Hinglish
+
+
+def test_max_eta_reads_the_preview_and_fails_without_one() -> None:
+    fast = trace({}, [t("a")], [rec(0, "preview_order", {"total": 100, "eta_minutes": 28})])
+    slow = trace({}, [t("a")], [rec(0, "preview_order", {"total": 100, "eta_minutes": 31})])
+    none = trace({}, [t("a")], [])
+    assert checks.max_eta(fast, 30).passed
+    assert not checks.max_eta(slow, 30).passed
+    assert not checks.max_eta(none, 30).passed
+
+
+def test_tool_called_and_cart_untouched() -> None:
+    ask = trace({}, [t("a")], [rec(0, "get_suggestions", {"reason": "x"})])
+    assert checks.tool_called(ask, "get_suggestions").passed
+    assert not checks.tool_called(ask, "search_restaurants").passed
+    assert checks.cart_untouched(ask, None).passed
+    acted = trace({}, [t("a")], [rec(0, "add_to_cart", {"items": [line("D1")]})])
+    assert not checks.cart_untouched(acted, None).passed

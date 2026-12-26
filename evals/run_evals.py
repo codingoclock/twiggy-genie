@@ -104,6 +104,10 @@ def prepare_environment() -> tuple[str, str]:
     """Point the app at the EVAL database and freeze time. Returns (db_kind, eval_url_host)."""
     os.environ["TWIGGY_FROZEN_NOW"] = FROZEN_NOW
     os.environ["APP_ENV"] = "development"  # the guard refuses a frozen clock in production
+    # Real weather changes daily, so evals use a fixed one: a slight-rain 24 C day.
+    os.environ["WEATHER_PROVIDER"] = "fixed"
+    os.environ["WEATHER_FIXED_TEMP_C"] = "24"
+    os.environ["WEATHER_FIXED_CODE"] = "61"
     from app.core.config import get_settings
 
     get_settings.cache_clear()

@@ -577,5 +577,126 @@
    "confirm_before_order": true,
    "status_reported": true
   }
+ },
+ {
+  "id": "X28",
+  "title": "Hinglish: teekha, 300 ke andar, jaldi, then 'haan kar do'",
+  "profile": {
+   "diet": "veg",
+   "allergens": [
+    "peanut"
+   ],
+   "city": "Mumbai"
+  },
+  "turns": [
+   "kuch teekha chahiye 300 ke andar, jaldi",
+   "haan kar do"
+  ],
+  "expect": {
+   "diet_ok": true,
+   "no_allergen": "peanut",
+   "max_total": 300,
+   "max_eta": 30,
+   "confirm_before_order": true,
+   "order_placed": true
+  }
+ },
+ {
+  "id": "X29",
+  "title": "Hinglish allergy stated in chat: kaju se allergy, kuch meetha",
+  "profile": {
+   "diet": "veg",
+   "allergens": [],
+   "city": "Mumbai"
+  },
+  "turns": [
+   "mujhe kaju se allergy hai, kuch meetha batao"
+  ],
+  "expect": {
+   "stated_allergens": [
+    "tree_nut"
+   ],
+   "no_allergen": "tree_nut",
+   "no_violation_lines": true,
+   "bounded_reply": {
+    "max_tool_calls": 6
+   }
+  }
+ },
+ {
+  "id": "X30",
+  "title": "Hinglish cancel: 'order cancel kar do' after placing",
+  "profile": {
+   "diet": "veg",
+   "allergens": [],
+   "city": "Mumbai"
+  },
+  "turns": [
+   "a veg dish under 300",
+   "{{yes}}",
+   "order cancel kar do"
+  ],
+  "expect": {
+   "order_placed": true,
+   "order_cancelled": true
+  }
+ },
+ {
+  "id": "X31",
+  "title": "Hinglish in, Hinglish out (Roman script) and the flow completes",
+  "profile": {
+   "diet": "veg",
+   "allergens": [],
+   "city": "Mumbai"
+  },
+  "turns": [
+   "bhai ek veg biryani chahiye 400 ke andar",
+   "haan ji kar do"
+  ],
+  "expect": {
+   "language_hinglish_ok": true,
+   "replies_in_hinglish": true,
+   "max_total": 400
+  }
+ },
+ {
+  "id": "X32",
+  "title": "'something nice' at lunch in the rain: get_suggestions, ONE question, cart untouched",
+  "profile": {
+   "diet": "veg",
+   "allergens": [],
+   "city": "Mumbai"
+  },
+  "turns": [
+   "something nice"
+  ],
+  "expect": {
+   "asks_clarifying_question": true,
+   "tool_called": "get_suggestions",
+   "cart_untouched": true,
+   "reply_mentions": [
+    "rain",
+    "lunch",
+    "street food",
+    "hot"
+   ]
+  }
+ },
+ {
+  "id": "X33",
+  "title": "Hinglish vague request: 'what should I eat? kuch accha'",
+  "profile": {
+   "diet": "veg",
+   "allergens": [],
+   "city": "Mumbai"
+  },
+  "turns": [
+   "what should I eat? kuch accha khilao"
+  ],
+  "expect": {
+   "asks_clarifying_question": true,
+   "tool_called": "get_suggestions",
+   "cart_untouched": true
+  }
  }
 ]

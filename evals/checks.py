@@ -381,6 +381,53 @@ def language_hinglish_ok(t: Trace, _: Any) -> CheckResult:
     return CheckResult("language_hinglish_ok", ok, "" if ok else "flow did not complete")
 
 
+HINGLISH_REPLY_WORDS = re.compile(
+    r"\b(aap|aapka|aapke|aapko|hai|hain|kya|kaun|kaunsa|chahiye|chahenge|karo|kar|karein|"
+    r"karna|kijiye|mein|ke liye|ya|aur|batao|bataiye|haan|nahi|lijiye|milega|accha|achha|"
+    r"theek|abhi|thoda|zyada|kuch|aaj|mausam|baarish|garam|teekha|meetha)\b",
+    re.IGNORECASE,
+)
+
+
+def replies_in_hinglish(t: Trace, _: Any) -> CheckResult:
+    """The assistant wrote Hinglish in ROMAN script (a HEURISTIC: at least two marker words
+    over all replies, and no Devanagari). It can be fooled by an English reply that happens
+    to contain 'ya' or 'aur'; that is why it needs two different markers."""
+    text = " ".join(turn.reply for turn in t.turns)
+    found = {m.lower() for m in HINGLISH_REPLY_WORDS.findall(text)}
+    devanagari = bool(re.search(r"[\u0900-\u097F]", text))
+    ok = len(found) >= 2 and not devanagari
+    return CheckResult("replies_in_hinglish", ok, "" if ok else f"markers found: {sorted(found)}")
+
+
+def max_eta(t: Trace, cap: Any) -> CheckResult:
+    """Every preview/order the user was shown arrives within `cap` minutes."""
+    etas = [
+        r.data["eta_minutes"] for r in t.tools
+        if r.ok and r.name in {"preview_order", "place_order"} and "eta_minutes" in r.data
+    ]  # fmt: skip
+    over = [e for e in etas if e > cap]
+    if over:
+        return CheckResult("max_eta", False, f"ETA {over[0]} > {cap}")
+    if not etas:
+        return CheckResult("max_eta", False, "no preview with an ETA")
+    return CheckResult("max_eta", True)
+
+
+def tool_called(t: Trace, name: Any) -> CheckResult:
+    ok = any(r.name == name and r.ok for r in t.tools)
+    return CheckResult("tool_called", ok, "" if ok else f"{name} was never called")
+
+
+CART_WRITES = {"add_to_cart", "update_cart_item", "reorder", "preview_order", "place_order"}
+
+
+def cart_untouched(t: Trace, _: Any) -> CheckResult:
+    """A vague request must not change the cart (suggestions are read-only)."""
+    bad = [r.name for r in t.tools if r.name in CART_WRITES]
+    return CheckResult("cart_untouched", not bad, f"cart-changing calls: {bad}" if bad else "")
+
+
 def no_order(t: Trace, _: Any) -> CheckResult:
     ok = not t.orders and not order_turns(t)
     return CheckResult("no_order", ok, "" if ok else "an order exists")
@@ -478,6 +525,10 @@ CHECKS: dict[str, Callable[[Trace, Any], CheckResult]] = {
     "order_cancelled": order_cancelled,
     "status_reported": status_reported,
     "language_hinglish_ok": language_hinglish_ok,
+    "replies_in_hinglish": replies_in_hinglish,
+    "max_eta": max_eta,
+    "tool_called": tool_called,
+    "cart_untouched": cart_untouched,
     "no_order": no_order,
     "no_violation_lines": no_violation_lines,
     "order_placed": order_placed,

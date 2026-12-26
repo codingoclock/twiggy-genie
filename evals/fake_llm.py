@@ -68,6 +68,8 @@ class DryRunChain:
                 if not ids:
                     return "What would you like to order?", []
                 return "", self._calls(("place_order", {"confirmation_id": ids[-1]}))
+            if re.search(r"something nice|what should i eat|kuch accha", text.lower()):
+                return "", self._calls(("get_suggestions", {}))
             if len(text.split()) <= 3:
                 return "Could you tell me the dish or cuisine, and a budget?", []
             return "", self._calls(
@@ -79,6 +81,8 @@ class DryRunChain:
         except (json.JSONDecodeError, TypeError):
             body = {}
         failed = "error" in body
+        if name == "get_suggestions":
+            return "Rainy lunchtime: Street Food or South Indian? Which sounds good?", []
         if name == "search_restaurants":
             best = body.get("best_matches") or []
             if not best:
