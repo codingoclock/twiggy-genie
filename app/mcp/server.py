@@ -57,6 +57,10 @@ mcp = MCPServer(
 # Annotations are HINTS for clients (the SDK docs say so): they never replace server checks.
 READ_ONLY = ToolAnnotations(read_only_hint=True, open_world_hint=False)
 WRITES = ToolAnnotations(read_only_hint=False, destructive_hint=False, open_world_hint=False)
+# get_suggestions may call a weather API, so it honestly says it reaches outside our system.
+READ_ONLY_OPEN = ToolAnnotations(
+    read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=True
+)
 IDEMPOTENT_WRITE = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=False
 )
@@ -82,6 +86,7 @@ TOOLS: list[tuple[Callable[..., Any], str, ToolAnnotations]] = [
     (tools.list_orders, tools.LIST_ORDERS_DESCRIPTION, READ_ONLY),
     (tools.get_usual, tools.USUAL_DESCRIPTION, READ_ONLY),
     (tools.reorder, tools.REORDER_DESCRIPTION, WRITES),
+    (tools.get_suggestions, tools.SUGGESTIONS_DESCRIPTION, READ_ONLY_OPEN),
 ]  # fmt: skip
 
 for fn, description, annotations in TOOLS:

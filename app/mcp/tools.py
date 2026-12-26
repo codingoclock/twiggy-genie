@@ -31,6 +31,7 @@ from app.mcp.outputs import (
     ProfileResult,
     ReorderResult,
     SearchOut,
+    SuggestionsResult,
     UsualResult,
 )
 from app.mcp.runtime import run_tool
@@ -44,12 +45,14 @@ from app.schemas.commerce import (
     ProfileOut,
     ReorderOut,
     SearchResponse,
+    SuggestionsOut,
     UsualOut,
 )
 from app.services import cart as cart_service
 from app.services import orders as order_service
 from app.services import preferences as preference_service
 from app.services import search as search_service
+from app.services import suggestions as suggestion_service
 from app.services.profile import profile_out
 
 # ------------------------------------------------------------ parameter types
@@ -141,6 +144,13 @@ USUAL_DESCRIPTION = (
     "order most there with typical quantity, and their last order. Use it for 'my usual' or "
     "'the usual from <restaurant>'. has_usual=false means there is nothing to repeat. "
     "Changes nothing."
+)
+SUGGESTIONS_DESCRIPTION = (
+    "What suits RIGHT NOW: the meal time in India (breakfast, lunch, snacks, dinner, late night), "
+    "the current weather (null if unavailable), suggested cuisines, a one-line reason and up to "
+    "5 top dishes that are safe for this user and orderable. Use it for vague requests like "
+    "'something nice' or 'what should I eat?', then ask the user ONE question. Changes nothing: "
+    "it never adds to the cart."
 )
 REORDER_DESCRIPTION = (
     "Repeat a past order: puts its dishes back in the cart (default: the last order that was "
@@ -398,6 +408,16 @@ def get_usual() -> Annotated[CallToolResult, UsualResult]:
         )
 
     return run_tool("get_usual", action, summarize)
+
+
+def get_suggestions() -> Annotated[CallToolResult, SuggestionsResult]:
+    def action(db: Session, user: User, now: datetime):
+        return suggestion_service.get_suggestions(db, user, now)
+
+    def summarize(out: SuggestionsOut) -> str:
+        return f"{out.reason} Cuisines: {', '.join(out.suggested_cuisines) or 'any open'}."
+
+    return run_tool("get_suggestions", action, summarize)
 
 
 def reorder(

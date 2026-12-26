@@ -22,6 +22,7 @@ REQUIRED_TOOLS = {
 }
 EXTRA_TOOLS = {
     "update_cart_item", "clear_cart", "get_profile", "list_orders", "get_usual", "reorder",
+    "get_suggestions",
 }  # fmt: skip
 
 

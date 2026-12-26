@@ -26,6 +26,7 @@ from app.schemas.commerce import (
     ProfileOut,
     ReorderOut,
     SearchResponse,
+    SuggestionsOut,
     UsualOut,
 )
 
@@ -86,4 +87,8 @@ class UsualResult(_ToolOutput, UsualOut):
 
 
 class ReorderResult(_ToolOutput, ReorderOut):
+    pass
+
+
+class SuggestionsResult(_ToolOutput, SuggestionsOut):
     pass

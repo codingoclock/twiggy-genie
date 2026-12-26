@@ -43,7 +43,7 @@ def test_tool_schemas_keep_their_safety_descriptions_but_lose_noise(db, agent_en
     with McpToolClient(plain) as mcp:
         listed = mcp.list_tools()
     tools = {t["function"]["name"]: t["function"] for t in listed}
-    assert len(tools) == 13  # get_usual is hidden: the USUAL prompt line covers it
+    assert len(tools) == 14  # get_usual is hidden: the USUAL prompt line covers it
     assert "explicitly said yes" in tools["place_order"]["description"]
     # Genie's model never acknowledges anything: those parameters are hidden from it
     assert set(tools["place_order"]["parameters"]["properties"]) == {"confirmation_id"}

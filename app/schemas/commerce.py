@@ -287,3 +287,24 @@ class ReorderOut(BaseModel):
     cart: CartView
     skipped: list[SkippedItem] = Field(description="Dishes that could not be added now, and why")
     next_step: str
+
+
+# ------------------------------------------------ time and weather suggestions (L7)
+class WeatherOut(BaseModel):
+    temp_c: int
+    condition: str = Field(description="Plain words, e.g. 'light rain' or 'clear'")
+    is_raining: bool
+
+
+class SuggestionsOut(BaseModel):
+    time_bucket: str = Field(
+        description="breakfast, lunch, snacks, dinner or late_night (India time)"
+    )
+    weather: WeatherOut | None = Field(
+        default=None, description="Null when weather is unavailable: suggestions still work"
+    )
+    suggested_cuisines: list[str]
+    reason: str = Field(description="One friendly line you can say to the user")
+    top_dishes: list[BestMatch] = Field(
+        description="Up to 5 dishes that are SAFE for this user and orderable right now"
+    )

@@ -23,11 +23,13 @@ from app.schemas.commerce import (
     PreviewBody,
     PreviewOut,
     SearchResponse,
+    SuggestionsOut,
     UpdateItemBody,
 )
 from app.services import cart as cart_service
 from app.services import orders as order_service
 from app.services import search as search_service
+from app.services import suggestions as suggestion_service
 
 router = APIRouter(tags=["commerce"])
 
@@ -133,3 +135,10 @@ def track(order_id: str, db: Db, user: CurrentUser, now: Now) -> OrderOut:
 )
 def cancel(order_id: str, db: Db, user: CurrentUser, now: Now) -> OrderOut:
     return order_service.cancel_order(db, user, now, order_id)
+
+
+@router.get("/api/suggestions", response_model=SuggestionsOut)
+def suggestions(db: Db, user: CurrentUser, now: Now) -> SuggestionsOut:
+    """Meal time + weather + safe top dishes. The chat page fetches this separately so a slow
+    weather call can never delay the page itself."""
+    return suggestion_service.get_suggestions(db, user, now)

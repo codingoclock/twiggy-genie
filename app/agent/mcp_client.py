@@ -80,6 +80,10 @@ GENIE_DESCRIPTIONS = {
         "safety checks; unsafe or unavailable dishes are skipped and listed. Never places an "
         "order: preview_order next."
     ),
+    "get_suggestions": (
+        "Time of day + weather + safe top dishes for vague requests ('something nice'). "
+        "Read-only: it never adds to the cart. Then ask the user ONE question."
+    ),
     "place_order": (
         "Place the order. Call ONLY after the user explicitly said yes to the preview_order "
         "summary, with that confirmation_id. The delivery address is always the profile's."

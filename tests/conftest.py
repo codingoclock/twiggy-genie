@@ -34,6 +34,9 @@ for _k, _v in {
     "HIGH_VALUE_THRESHOLD": "2000",
     "CART_MAX_QTY_PER_ITEM": "20",
     "SEARCH_DEFAULT_LIMIT": "10",
+    "WEATHER_PROVIDER": "fixed",  # tests never call the real weather API
+    "WEATHER_FIXED_TEMP_C": "24",
+    "WEATHER_FIXED_CODE": "61",
     "LLM_TEMPERATURE": "0",
     "LLM_MAX_TOOL_STEPS": "8",
     "LLM_TIMEOUT_S": "20",

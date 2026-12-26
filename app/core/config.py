@@ -64,6 +64,14 @@ class Settings(BaseSettings):
     # probable self-acknowledgement (audited, never blocked: we measure before we block).
     ack_min_human_gap_s: int = 4
 
+    # Weather for suggestions (L7). open_meteo = free API, no key; fixed = a constant (evals,
+    # tests); off = never ask. Any failure just means "no weather", never an error.
+    weather_provider: str = "open_meteo"  # open_meteo | fixed | off
+    weather_timeout_s: float = 3
+    weather_cache_minutes: int = 30
+    weather_fixed_temp_c: float = 24
+    weather_fixed_code: int = 61  # WMO code 61 = slight rain
+
     # Live order tracking (SSE): how often a stream re-reads the status, and how long one
     # stream lives before it asks the browser to reconnect (serverless functions are capped).
     tracking_poll_s: float = 2
