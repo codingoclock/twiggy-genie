@@ -40,6 +40,7 @@ from app.agent.llm import (
 from app.agent.mcp_client import McpToolClient, ToolOutcome
 from app.core.config import get_settings
 from app.models import AuditEvent, ChatSession, Dish, User
+from app.services import preferences
 
 logger = logging.getLogger(__name__)
 
@@ -130,6 +131,7 @@ def run_turn(
 
     if policy.note_user_message(state, user_text, user_row.id):
         store.save_state(db, session, dict(state))  # the first of two yeses is now on record
+        _request_acknowledgement(db, user, mcp, state, now)
     said = policy.stated_allergens(user_text)
     if said:  # "no nuts": remembered for the whole chat and enforced on cart changes
         state["session_allergens"] = sorted(set(state.get("session_allergens", [])) | set(said))
@@ -147,8 +149,9 @@ def run_turn(
     if cart.ok:
         yield Event("cart", cart.data)
     system = prompts.build_system(
-        profile.data if profile.ok else {}, cart.data if cart.ok else {}, state
-    )
+        profile.data if profile.ok else {}, cart.data if cart.ok else {}, state,
+        _usual_of(db, user, now()),
+    )  # fmt: skip
 
     history = compact.shrink_old_results(
         compact.trim_history(
@@ -282,6 +285,74 @@ def _false_placed_claim(text: str, usage: dict[str, int], state: dict[str, Any])
     return not (usage["orders_placed"] or usage["status_lookups"] or state.get("last_order_id"))
 
 
+def _order_event(d: dict[str, Any]) -> Event:
+    """A placed order, as the chat page needs it for the tracking card (see chat.js)."""
+    return Event(
+        "order",
+        {
+            "order_id": d["order_id"],
+            "restaurant": d["restaurant_name"],
+            "items": [{"name": i["name"], "qty": i["qty"]} for i in d["items"]],
+            "total": d["total"],
+            "status": d["status"],
+            "eta_minutes_remaining": d["eta_minutes_remaining"],
+        },
+    )
+
+
+def _usual_of(db: Session, user: User, at: datetime) -> Any:
+    """The user's usual order for the system prompt, or None. Never breaks a chat."""
+    try:
+        return preferences.get_usual(db, user, at)
+    except Exception:
+        logger.exception("could not load the user's usual order")
+        db.rollback()
+        return None
+
+
+def _request_acknowledgement(
+    db: Session, user: User, mcp: McpToolClient, state: dict[str, Any], now: Callable[[], datetime]
+) -> None:
+    """After the FIRST yes of a high-value / over-budget order, ask the SERVER for the
+    acknowledgement request, in code, whatever the model does next.
+
+    WHY: the server only honours an acknowledgement on a preview made AFTER it asked for one,
+    and it logs when that request was made (to spot self-acknowledging agents). If we left
+    this to the model, a model that simply asks "are you sure?" in text would never trigger
+    it. The call carries no acknowledgement, so it can never place the order: the server
+    answers *_ACK_REQUIRED and cancels the old confirmation id.
+    """
+    outcome = _call_mcp(mcp, "place_order", {"confirmation_id": state["confirmation_id"]})
+    _audit(db, user, "genie_ack_requested", {"code": outcome.error_code}, now())
+    if outcome.ok:  # impossible by construction; never let it pass silently
+        logger.error("place_order without acknowledgement succeeded")
+
+
+def _place_after_second_yes(mcp: McpToolClient, state: dict[str, Any]) -> ToolOutcome:
+    """The second yes arrived: re-preview (a NEW confirmation id, after the server's request)
+    and place it with the total the user saw. Code does this, never the model.
+
+    If the total moved in between (a price change), nothing is placed: the user must see and
+    confirm the new number.
+    """
+    fresh = _call_mcp(mcp, "preview_order", {})
+    if not fresh.ok:
+        return fresh
+    total = fresh.data["total"]
+    if total != state.get("total"):
+        err = {
+            "code": "TOTAL_CHANGED",
+            "message": f"The total is now ₹{total}, not ₹{state.get('total')}. Show the user the "
+            "new total and ask them to confirm again.",
+            "details": {},
+        }
+        return ToolOutcome(False, {"error": err}, fresh.ms)
+    needs = {"requires_acknowledgement": fresh.data.get("requires_acknowledgement", [])}
+    return _call_mcp(
+        mcp, "place_order", policy.acknowledged_args(needs, fresh.data["confirmation_id"], total)
+    )
+
+
 def _session_allergen_conflict(
     db: Session, mcp: McpToolClient, name: str, args: dict[str, Any], avoid: list[str]
 ) -> str | None:
@@ -357,7 +428,9 @@ def _run_tool(
             )  # fmt: skip
             usage["gate_blocks"] = usage.get("gate_blocks", 0) + 1
             yield Event("gate", {"tool": name, "reason": decision.reason})
-            outcome = ToolOutcome(False, policy.blocked_result(), 0)
+            outcome = ToolOutcome(False, policy.blocked_result(decision.message), 0)
+        elif decision.second_yes and state.get("requires_acknowledgement"):
+            outcome = _place_after_second_yes(mcp, state)
         else:
             outcome = _call_mcp(mcp, name, decision.args)
     elif conflict:
@@ -412,6 +485,8 @@ def _run_tool(
         fresh = _call_mcp(mcp, "view_cart", {})
         if fresh.ok:
             yield Event("cart", fresh.data)
+        if name == "place_order":  # the chat page opens a live tracking card for this order
+            yield _order_event(outcome.data)
 
     text = compact.compact_result(name, outcome.ok, outcome.data)
     store.add_message(

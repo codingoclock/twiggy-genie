@@ -64,6 +64,46 @@ def _slim(schema: Any) -> Any:
     return {k: _slim(v) for k, v in schema.items() if k not in ("title", "default")}
 
 
+# WHY GENIE SEES A DIFFERENT place_order / preview_order: the MCP descriptions teach an
+# EXTERNAL agent the acknowledgement dance. In Genie that dance is done by code (policy.py and
+# genie._place_after_second_yes), and the model must never acknowledge anything. So the model
+# gets the plain version of these two tools, with the acknowledgement parameters removed.
+GENIE_DESCRIPTIONS = {
+    "preview_order": (
+        "ALWAYS call this before ordering. Returns the summary (items, fees, total, ETA, "
+        "address) and a confirmation_id. Show it and get an explicit yes before place_order. "
+        "requires_acknowledgement lists extra confirmations ('high_value' over 2,000 rupees, "
+        "'over_budget'): then the user must say yes a second time."
+    ),
+    "reorder": (
+        "Repeat a past order (default: the last one): refills the cart through the normal "
+        "safety checks; unsafe or unavailable dishes are skipped and listed. Never places an "
+        "order: preview_order next."
+    ),
+    "place_order": (
+        "Place the order. Call ONLY after the user explicitly said yes to the preview_order "
+        "summary, with that confirmation_id. The delivery address is always the profile's."
+    ),
+}
+
+
+# The USUAL line in Genie's system prompt already carries what get_usual returns, so the model
+# does not need the tool (each tool definition costs prompt tokens on every call).
+HIDDEN_FROM_GENIE = {"get_usual"}
+
+
+def for_genie(tool: dict[str, Any]) -> dict[str, Any]:
+    """Genie's view of one tool: swap in the plain description, hide acknowledgement params."""
+    fn = tool["function"]
+    if fn["name"] in GENIE_DESCRIPTIONS:
+        fn["description"] = GENIE_DESCRIPTIONS[fn["name"]]
+    if fn["name"] == "place_order":
+        props = fn["parameters"].get("properties", {})
+        for key in [k for k in props if k.startswith("acknowledge")]:
+            del props[key]
+    return tool
+
+
 class McpToolClient:
     """Synchronous facade over ONE long-lived async MCP session.
 
@@ -163,15 +203,18 @@ class McpToolClient:
         async def action(session: ClientSession) -> list[dict[str, Any]]:
             listed = await session.list_tools()
             return [
-                {
-                    "type": "function",
-                    "function": {
-                        "name": t.name,
-                        "description": t.description or "",
-                        "parameters": _slim(t.input_schema),
-                    },
-                }
+                for_genie(
+                    {
+                        "type": "function",
+                        "function": {
+                            "name": t.name,
+                            "description": t.description or "",
+                            "parameters": _slim(t.input_schema),
+                        },
+                    }
+                )
                 for t in listed.tools
+                if t.name not in HIDDEN_FROM_GENIE
             ]
 
         return self._run(action)  # type: ignore[no-any-return]

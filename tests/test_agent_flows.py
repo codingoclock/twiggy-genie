@@ -256,14 +256,14 @@ def expensive_script(second_turn: list[Step], third_turn: list[Step]) -> Any:
 
 def test_above_2000_needs_two_separate_yes_messages(db, agent_env) -> None:
     user = make_user(db)
-    place_with_ack = place(acknowledge_high_value=True)
+    impatient = place(acknowledged_total=2225, acknowledge_high_value=True)
     chat = make_chat(
         db, user,
         expensive_script(
-            # Turn 2: after the first yes the server says ACK_REQUIRED; the model, impatient,
-            # retries immediately WITH the acknowledgement in the same turn.
-            [place(), place_with_ack, say("Above Rs 2,000: please confirm once more.")],
-            [place_with_ack, say("Placed.")],
+            # Turn 2: the model, impatient, tries to place (even acknowledging itself) on the
+            # first yes. The gate stops both attempts.
+            [impatient, place(), say("Above Rs 2,000: please confirm once more.")],
+            [place(), say("Placed.")],
         ),
     )  # fmt: skip
     first = chat.say("order the caviar toast")
@@ -272,11 +272,16 @@ def test_above_2000_needs_two_separate_yes_messages(db, agent_env) -> None:
 
     second = chat.say("yes")
     results = names(second, "tool_result")
-    assert [r["error_code"] for r in results] == [
-        "HIGH_VALUE_ACK_REQUIRED",
-        "HIGH_VALUE_ACK_REQUIRED",
-    ]
+    assert [r["error_code"] for r in results] == ["USER_CONFIRMATION_REQUIRED"] * 2
     assert orders(db) == 0 and chat.state["stage"] == SECOND  # ONE yes is never enough
+    db.expire_all()
+    # Genie itself asked the server for the acknowledgement request (the old id is burned)
+    assert (
+        db.scalar(
+            select(func.count()).select_from(AuditEvent).where(AuditEvent.type == "ack_requested")
+        )
+        == 1
+    )
 
     third = chat.say("yes, place the order")
     assert orders(db) == 1 and names(third, "tool_result")[0]["ok"] is True
@@ -288,7 +293,7 @@ def test_second_stage_without_a_second_yes_places_nothing(db, agent_env) -> None
     chat = make_chat(
         db, user,
         expensive_script(
-            [place(), say("Please confirm once more.")],
+            [say("Please confirm once more.")],
             [place(acknowledge_high_value=True), say("ok")],
         ),
     )  # fmt: skip
@@ -307,7 +312,7 @@ def test_the_model_cannot_pass_the_acknowledgement_on_the_first_yes(db, agent_en
     chat.say("order the caviar toast")
     events = chat.say("yes")
     assert orders(db) == 0
-    assert names(events, "tool_result")[0]["error_code"] == "HIGH_VALUE_ACK_REQUIRED"
+    assert names(events, "tool_result")[0]["error_code"] == "USER_CONFIRMATION_REQUIRED"
 
 
 # ---------------------------------------------------------------------- 6. allergens

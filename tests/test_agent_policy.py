@@ -143,20 +143,35 @@ def test_acks_are_stripped_on_the_first_yes() -> None:
     assert "acknowledge_high_value" not in d.args and "acknowledge_over_budget" not in d.args
 
 
-def test_acks_are_stripped_when_the_second_yes_is_the_same_message() -> None:
+def test_the_first_yes_of_a_two_yes_order_places_nothing() -> None:
     err = {"error": {"code": "HIGH_VALUE_ACK_REQUIRED"}}
     second = apply_result(awaiting(["high_value"]), "place_order", False, err, 2, "t")
-    args = {"confirmation_id": "cnf_a", "acknowledge_high_value": True}
+    args = {"confirmation_id": "cnf_a", "acknowledged_total": 205}
     d = check_place_order(second, args, "yes", 2)  # same message as the first yes
-    assert d.allowed and "acknowledge_high_value" not in d.args
+    assert not d.allowed and d.message == policy.SECOND_YES_MESSAGE
 
 
-def test_acks_pass_after_a_second_separate_yes() -> None:
+def test_after_a_second_separate_yes_the_model_acknowledgement_is_dropped() -> None:
     err = {"error": {"code": "HIGH_VALUE_ACK_REQUIRED"}}
     second = apply_result(awaiting(["high_value"]), "place_order", False, err, 2, "t")
-    args = {"confirmation_id": "cnf_a", "acknowledge_high_value": True}
+    args = {"confirmation_id": "cnf_a", "acknowledged_total": 1, "acknowledge_high_value": True}
     d = check_place_order(second, args, "yes", 3)
-    assert d.allowed and d.args["acknowledge_high_value"] is True and not d.stripped_acks
+    assert d.allowed and d.second_yes and d.stripped_acks
+    assert d.args == {"confirmation_id": "cnf_a"}  # Genie adds its own acknowledged_total
+
+
+def test_acknowledged_args_echo_the_total_once_per_needed_ack() -> None:
+    both = {"requires_acknowledgement": ["high_value", "over_budget"]}
+    assert policy.acknowledged_args(both, "cnf_b", 2225) == {
+        "confirmation_id": "cnf_b",
+        "acknowledged_total": 2225,
+        "acknowledged_over_budget_total": 2225,
+    }
+    only_budget = {"requires_acknowledgement": ["over_budget"]}
+    assert policy.acknowledged_args(only_budget, "cnf_b", 145) == {
+        "confirmation_id": "cnf_b",
+        "acknowledged_over_budget_total": 145,
+    }
 
 
 def test_second_stage_still_needs_a_real_yes() -> None:

@@ -14,7 +14,7 @@ asks it before EVERY place_order call:
       └─ says HIGH_VALUE / OVER_BUDGET _ACK_REQUIRED
            ▼
          awaiting_second_confirmation   (needs a SECOND plain "yes", again a LATER message)
-           │ place_order with the acknowledge_* flags
+           │ Genie re-previews and places with acknowledged_total = the shown total
            └─ succeeds ──────────────────────────────────────▶ idle (order recorded)
     any cart change (add / update / clear) ──▶ idle   (the preview on screen is stale)
 
@@ -24,9 +24,12 @@ A place_order call is executed only if ALL of these hold:
   3. the CURRENT user message is a plain yes (is_explicit_yes),
   4. that message is NOT the one in which the preview was shown (the model cannot preview
      and order inside one turn, even if the user's message happened to be "yes").
-The acknowledge_* flags are removed from the call unless we are in the second stage AND the
-current message is a different, plain yes. So above Rs 2,000 (or over the user's budget)
-the user must say yes TWICE, in two separate messages.
+Above Rs 2,000 (or over the user's budget) the user must say yes TWICE, in two separate
+messages. The FIRST yes is counted here in code (note_user_message) and Genie itself asks the
+server for the acknowledgement request (so the server burns the old confirmation id and logs
+it). On the SECOND yes Genie, not the model, runs a fresh preview_order and sends place_order
+with acknowledged_total = the total the user saw. Whatever acknowledgement arguments the model
+puts on a place_order call are thrown away: the model never acknowledges anything.
 
 The functions here are pure (a dict in, a dict out), so every transition is unit-tested.
 """
@@ -41,10 +44,19 @@ SECOND = "awaiting_second_confirmation"
 
 CART_CHANGING = {"add_to_cart", "update_cart_item", "clear_cart"}
 ACK_ERRORS = {"HIGH_VALUE_ACK_REQUIRED", "OVER_BUDGET_ACK_REQUIRED"}
-ACK_FLAGS = ("acknowledge_high_value", "acknowledge_over_budget")
+ACK_FLAGS = (
+    "acknowledge_high_value",
+    "acknowledge_over_budget",
+    "acknowledged_total",
+    "acknowledged_over_budget_total",
+)
 
 BLOCK_CODE = "USER_CONFIRMATION_REQUIRED"
 BLOCK_MESSAGE = "Show the preview and ask the user to confirm explicitly before placing the order."
+SECOND_YES_MESSAGE = (
+    "The total needs a SECOND confirmation. Tell the user the exact total and ask them to "
+    "confirm it again in a new message. Do not call place_order again in this reply."
+)
 
 # ------------------------------------------------------------------ is_explicit_yes
 # A WHITELIST, not a blacklist: every word of the message must be an affirmative or a
@@ -104,6 +116,8 @@ class GateDecision:
     args: dict[str, Any]  # the (possibly sanitised) arguments to actually send
     reason: str | None = None  # why it was blocked, for the audit row and the UI
     stripped_acks: bool = False
+    second_yes: bool = False  # a different, plain yes after the first one: ack may be sent
+    message: str | None = None  # what to tell the model when blocked (default BLOCK_MESSAGE)
 
 
 def check_place_order(
@@ -119,19 +133,35 @@ def check_place_order(
         return GateDecision(False, args, "the preview was shown in this same message")
     if not is_explicit_yes(user_text):
         return GateDecision(False, args, "the user's message is not an explicit yes")
-    clean = dict(args)
-    second_yes = stage == SECOND and user_message_id != state.get("first_yes_message_id")
-    stripped = False
-    if not second_yes:
-        for flag in ACK_FLAGS:
-            if clean.pop(flag, None):
-                stripped = True
-    return GateDecision(True, clean, None, stripped)
+    if stage == SECOND and user_message_id == state.get("first_yes_message_id"):
+        # The first yes of a two-yes order cannot place anything, and the model gets told why.
+        return GateDecision(
+            False, args, "the second confirmation is needed in a new message",
+            message=SECOND_YES_MESSAGE,
+        )  # fmt: skip
+    # The model never acknowledges anything: its acknowledgement arguments are dropped here
+    # and (on the second yes) Genie sends its own acknowledged_total.
+    clean = {k: v for k, v in args.items() if k not in ACK_FLAGS}
+    stripped = len(clean) != len(args)
+    second_yes = stage == SECOND
+    return GateDecision(True, clean, None, stripped, second_yes)
 
 
-def blocked_result() -> dict[str, Any]:
+def blocked_result(message: str | None = None) -> dict[str, Any]:
     """The tool result the model gets when the gate blocks a place_order."""
-    return {"error": {"code": BLOCK_CODE, "message": BLOCK_MESSAGE, "details": {}}}
+    return {"error": {"code": BLOCK_CODE, "message": message or BLOCK_MESSAGE, "details": {}}}
+
+
+def acknowledged_args(state: dict[str, Any], confirmation_id: str, total: int) -> dict[str, Any]:
+    """The place_order arguments Genie sends after the second yes: the FRESH confirmation id
+    and the total the user saw, once for each acknowledgement this order needs."""
+    needs = state.get("requires_acknowledgement", [])
+    args: dict[str, Any] = {"confirmation_id": confirmation_id}
+    if "high_value" in needs:
+        args["acknowledged_total"] = total
+    if "over_budget" in needs:
+        args["acknowledged_over_budget_total"] = total
+    return args
 
 
 def apply_result(
