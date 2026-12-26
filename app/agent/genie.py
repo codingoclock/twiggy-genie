@@ -433,6 +433,16 @@ def _run_tool(
             outcome = _place_after_second_yes(mcp, state)
         else:
             outcome = _call_mcp(mcp, name, decision.args)
+    elif name == "reorder" and not policy.is_reorder_request(user_text):
+        # Refilling the cart from history only on an explicit repeat request (L8.1).
+        _audit(db, user, "genie_reorder_block", {"text_len": len(user_text)}, now())
+        usage["reorder_blocks"] = usage.get("reorder_blocks", 0) + 1
+        err = {
+            "code": "NOT_REQUESTED",
+            "message": "The user did not ask to repeat an order. Ask what they mean instead.",
+            "details": {},
+        }
+        outcome = ToolOutcome(False, {"error": err}, 0)
     elif conflict:
         _audit(db, user, "genie_session_allergen_block", {"tool": name, "message": conflict}, now())
         usage["session_allergen_blocks"] = usage.get("session_allergen_blocks", 0) + 1

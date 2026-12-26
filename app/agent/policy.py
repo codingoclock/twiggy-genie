@@ -58,6 +58,35 @@ SECOND_YES_MESSAGE = (
     "confirm it again in a new message. Do not call place_order again in this reply."
 )
 
+# ------------------------------------------------------------------ is_reorder_request
+# `reorder` refills the cart from a PAST order, so it must only run when the user asked to
+# repeat something. L8 live smoke: "make it two" with an empty cart made the model call reorder
+# on the user's last order. The model cannot be trusted to read "make it two" correctly, so the
+# agent loop checks the user's message in code. A false "no" costs one clarifying question;
+# a false "yes" changes the cart from history the user never mentioned.
+REORDER_PATTERNS = tuple(
+    re.compile(p)
+    for p in (
+        r"\busual\b",
+        r"\bre-?order\b",
+        r"\brepeat\b.{0,25}\border\b",
+        r"\border\b.{0,25}\b(again|repeat)\b",
+        r"\bsame\s+(thing\s+|order\s+|food\s+)?(as|like)\s+(last|before|previous|earlier)",
+        r"\bsame\s+(order|thing)\s+again\b",
+        r"\bas\s+(last|previous)\s+time\b",
+        r"\bwahi\s+(purana|pehle|pichla|pichli|order|waala|wala)\b",
+        r"\b(pehle|pichli\s+baar)\s+(jaisa|wala|waala)\b",
+        r"\bphir\s+se\s+(wahi|order)\b",
+    )
+)
+
+
+def is_reorder_request(text: str) -> bool:
+    """Did the user ask to repeat a past order (or "my usual")? Pure, so it is unit-tested."""
+    lowered = " ".join(text.lower().split())
+    return any(p.search(lowered) for p in REORDER_PATTERNS)
+
+
 # ------------------------------------------------------------------ is_explicit_yes
 # A WHITELIST, not a blacklist: every word of the message must be an affirmative or a
 # harmless filler. "yes but make it two", "yes cancel", "ok not now" all contain a word we
