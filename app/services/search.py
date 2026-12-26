@@ -341,13 +341,13 @@ def search_restaurants(
        with a note, so a model that guessed a bad word still gets something useful.
     3. applied_filters shows the cleaned text and the filters derived from it.
     """
-    n = normalize(query, dish_query, veg_only, spice_min, spice_max)
+    n = normalize(query, dish_query, veg_only, spice_min, spice_max, cuisine, max_eta_minutes)
     args: dict[str, Any] = {
-        "cuisine": cuisine,
+        "cuisine": n.cuisine,
         "veg_only": n.veg_only,
         "max_price": max_price,
         "min_rating": min_rating,
-        "max_eta_minutes": max_eta_minutes,
+        "max_eta_minutes": n.max_eta_minutes,
         "spice_min": n.spice_min,
         "spice_max": n.spice_max,
         "include_closed": include_closed,

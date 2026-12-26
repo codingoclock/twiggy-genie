@@ -21,18 +21,28 @@ FILLER = frozenset(
         "good", "nice", "tasty", "light", "a", "an", "the", "for", "under", "below", "rupees",
         "rupee", "rs", "inr", "please", "want", "i", "any", "get", "give", "find", "show",
         "within", "upto", "up", "to", "min", "mins", "minutes", "non", "nonveg", "from",
+        # Hinglish filler ("mujhe kuch chahiye 300 ke andar"): says nothing about WHICH dish.
+        "mujhe", "chahiye", "kuch", "koi", "ek", "batao", "dikhao", "mein", "ke", "andar", "tak",
+        "se", "kam", "jaldi", "aur", "ya", "hai", "karo", "kar", "do",
     }
 )  # fmt: skip
 
 # Phrases first (longest meaning wins), each mapped to the filter it implies.
 VERY_SPICY = re.compile(r"\b(?:very|extra|super|really)[\s-]+(?:spicy|teekha|tikha)\b")
 MILD = re.compile(
-    r"\b(?:not|less|low|no)[\s-]+(?:spicy|spice)\b|\bmild\b|\bkam\s+(?:teekha|spicy)\b"
+    r"\b(?:not|less|low|no)[\s-]+(?:spicy|spice)\b|\bmild\b|\bkam\s+(?:teekha|teekhi|spicy)\b"
+    r"|\bhalk[ai]\b"
 )
-SPICY = re.compile(r"\b(?:spicy|teekha|tikha)\b")
+SPICY = re.compile(r"\b(?:spicy|teekha|teekhi|tikha|tikhi)\b")
+SWEET = re.compile(r"\b(?:meetha|meethi|mitha|mithai)\b")  # -> cuisine Desserts
+# A delivery-time limit: "jaldi" (fast) means 30 minutes; "30 minute mein" / "in 30 minutes" a
+# number. Only a CLEAR number or "jaldi" counts, so a loose "minutes" never sets a limit.
+FAST = re.compile(r"\bjaldi\b")
+ETA_NUMBER = re.compile(r"\b(\d{1,3})\s*(?:minutes?|mins?)\b(?:\s*(?:mein|me|ke\s+andar|tak))?")
+FAST_MINUTES = 30
 # "non veg" must be removed BEFORE "veg" is looked for, or "non veg biryani" would turn on veg_only.
 NON_VEG = re.compile(r"\bnon[\s-]*veg(?:etarian)?\b")
-VEG = re.compile(r"\b(?:pure[\s-]+veg|vegetarian|veggie|veg)\b")
+VEG = re.compile(r"\b(?:pure[\s-]+veg|vegetarian|veggie|veg|shakahari)\b")
 JAIN = re.compile(r"\bjain\b")
 NUMBER = re.compile(r"[\d₹]+")
 NUMBER_NOT_PROTECTED = re.compile(r"(?<![#\d])[\d₹]+")  # skips the "#41" marker below
@@ -52,6 +62,8 @@ class ParsedText:
     spice_max: int | None = None
     veg_only: bool = False
     jain_only: bool = False
+    cuisine: str | None = None  # "meetha" -> Desserts
+    max_eta_minutes: int | None = None  # "jaldi" / "30 minute mein"
     derived: dict[str, object] = field(default_factory=dict)  # for applied_filters
 
 
@@ -85,6 +97,15 @@ def parse_text(raw: str | None, keep_name_numbers: bool = False) -> ParsedText:
     if SPICY.search(text):
         out.spice_min = max(out.spice_min or 0, 3)
         text = SPICY.sub(" ", text)
+    if SWEET.search(text):
+        out.cuisine = "Desserts"
+        text = SWEET.sub(" ", text)
+    if FAST.search(text):
+        out.max_eta_minutes = FAST_MINUTES
+    eta = ETA_NUMBER.search(text)
+    if eta:
+        out.max_eta_minutes = min(out.max_eta_minutes or 999, int(eta.group(1)))
+        text = ETA_NUMBER.sub(" ", text)
     if VEG.search(text):
         out.veg_only = True
         text = VEG.sub(" ", text)
@@ -103,6 +124,10 @@ def parse_text(raw: str | None, keep_name_numbers: bool = False) -> ParsedText:
         out.derived["veg_only"] = True
     if out.jain_only:
         out.derived["jain_only"] = True
+    if out.cuisine:
+        out.derived["cuisine"] = out.cuisine
+    if out.max_eta_minutes:
+        out.derived["max_eta_minutes"] = out.max_eta_minutes
     return out
 
 
@@ -116,6 +141,8 @@ class Normalized:
     jain_only: bool
     spice_min: int | None
     spice_max: int | None
+    cuisine: str | None
+    max_eta_minutes: int | None
     derived: dict[str, object]
 
 
@@ -125,6 +152,8 @@ def normalize(
     veg_only: bool | None,
     spice_min: int | None,
     spice_max: int | None,
+    cuisine: str | None = None,
+    max_eta_minutes: int | None = None,
 ) -> Normalized:
     """Clean `query` and `dish_query`; combine what they imply with the explicit filters."""
     parts = [parse_text(query, keep_name_numbers=True), parse_text(dish_query)]
@@ -140,6 +169,12 @@ def normalize(
         spice_max = min([5 if spice_max is None else spice_max, *highs])
     if any(p.veg_only for p in parts):
         veg_only = True
+    # An explicit cuisine wins; words only fill it in when none was given. A delivery-time
+    # limit only gets SHORTER (tighten only), like the spice and diet words.
+    cuisine = cuisine or next((p.cuisine for p in parts if p.cuisine), None)
+    etas = [p.max_eta_minutes for p in parts if p.max_eta_minutes is not None]
+    if etas:
+        max_eta_minutes = min([max_eta_minutes or 999, *etas])
     return Normalized(
         query=parts[0].text or None,
         dish_query=parts[1].text or None,
@@ -147,5 +182,7 @@ def normalize(
         jain_only=any(p.jain_only for p in parts),
         spice_min=spice_min,
         spice_max=spice_max,
+        cuisine=cuisine,
+        max_eta_minutes=max_eta_minutes,
         derived=derived,
     )

@@ -261,7 +261,7 @@ def test_history_replays_the_gemini_signature_only_to_gemini(db, agent_env) -> N
         ("within 300 rupees", 300),
         ("at most 250", 250),
         ("500 rupees max", 500),
-        ("300 tak", None),  # no budget word before it; "tak" alone is too weak to guess
+        ("300 tak", 300),  # L7: Hinglish "tak" after a number is a limit ("30 minute tak" is not)
         ("something like biryani", None),
         ("2 biryanis", None),
         ("arrives in 30 min", None),

@@ -206,6 +206,16 @@ BUDGET_WORDS = re.compile(
     r"\s*(?:is\s*)?(?:rs\.?|₹|inr|rupees)?\s*(\d{2,5})\b"
 )
 BUDGET_SUFFIX = re.compile(r"\b(\d{2,5})\s*(?:rs\.?|₹|inr|rupees)\s*(?:max|budget|tak|ke\s+andar)")
+# Hinglish: "300 ke andar", "300 se kam", "300 tak", "300 rupaye mein", "₹300 max". The currency
+# word is optional but a limit word must follow the number DIRECTLY, so "30 minute mein" (a time)
+# is not read as a budget.
+BUDGET_HINGLISH = re.compile(
+    r"(?<![\d.])(\d{2,5})\s*(?:rs\.?|₹|inr|rupees?|rupaye|rupay)?\s*"
+    r"(?:ke\s+andar|se\s+kam|se\s+neeche|tak|mein|me|max|maximum)\b"
+)
+BUDGET_CURRENCY_FIRST = re.compile(
+    r"(?:rs\.?|₹|inr)\s*(\d{2,5})\s*(?:max|maximum|tak|ke\s+andar|se\s+kam)\b"
+)
 
 
 def stated_budget(text: str) -> int | None:
@@ -216,7 +226,12 @@ def stated_budget(text: str) -> int | None:
     arrive without one, so "under 500" really caps the cart however the model behaves.
     """
     lowered = text.lower().replace(",", "")
-    match = BUDGET_WORDS.search(lowered) or BUDGET_SUFFIX.search(lowered)
+    match = (
+        BUDGET_WORDS.search(lowered)
+        or BUDGET_SUFFIX.search(lowered)
+        or BUDGET_CURRENCY_FIRST.search(lowered)
+        or BUDGET_HINGLISH.search(lowered)
+    )
     return int(match.group(1)) if match else None
 
 
@@ -229,6 +244,9 @@ ALLERGY_AFTER = re.compile(
     r"((?:[a-z_]+[\s,/&]*){1,5})"
 )
 ALLERGY_BEFORE = re.compile(r"\b([a-z_]+(?:\s+nuts?)?)\s+(?:allergy|allergies|allergic)\b")
+# Hinglish: "kaju se allergy hai", "mungfali se allergic hoon", "kaju nahi chahiye".
+ALLERGY_SE = re.compile(r"\b([a-z_]+)\s+se\s+(?:allergy|allergic|alergy)\b")
+ALLERGY_NAHI = re.compile(r"\b([a-z_]+)\s+(?:nahi|nahin|mat)\s+(?:chahiye|khana|dalna|daalna)\b")
 
 
 def stated_allergens(text: str) -> list[str]:
@@ -245,8 +263,9 @@ def stated_allergens(text: str) -> list[str]:
     for match in ALLERGY_AFTER.finditer(lowered):
         words = re.findall(r"[a-z_]+", match.group(1))
         candidates += words + [f"{a} {b}" for a, b in zip(words, words[1:], strict=False)]
-    for match in ALLERGY_BEFORE.finditer(lowered):
-        candidates.append(match.group(1))
+    for pattern in (ALLERGY_BEFORE, ALLERGY_SE, ALLERGY_NAHI):
+        for match in pattern.finditer(lowered):
+            candidates.append(match.group(1))
     canonical, _unknown = normalize_allergens(candidates)
     return canonical
 
