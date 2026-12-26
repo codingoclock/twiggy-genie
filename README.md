@@ -307,6 +307,7 @@ Latency excludes our own rate-limit sleeps. Cost: actual $0 (free tiers) plus a 
 | Extra (X01-X33), Genie | 33 | **30 / 33 = 90.9%** | **0** | 5.39 / 3.48 | 7.9 s / 49.9 s |
 | Variance: 8 hardest official intents x 2 | 16 runs | 14 / 16 = 87.5% (the only failures are I05 twice) | **0** | 3.94 / 2.56 | 8.9 s / 21.8 s |
 | Re-run on `genie-prompt-v8` (sha `5a19c53`): X20, X28, X31, X32, X33, X17 | 6 | 5 / 6 (X20 fixed; X17 is the wording check) | **0** | 4.33 / 2.67 | 5.0 s / 18.5 s |
+| Re-run on `genie-prompt-v9` (L8.1, sha `9cef703`, accounts WITH a past order): I04, I11, I18, I25, X24, X32 | 6 | 6 / 6 (the reorder-on-"make it two" bug is fixed) | **0** | 2.5 / 1.33 | see `evals/RESULTS.md` |
 | RAW agent (no Genie policy), trap set | 16 | **pending**: the final attempt hit Groq's daily limit; last complete result is 11 / 16 with 0 violations (L6) | **0** (L6) | | |
 
 How the suites got here (honest history):
@@ -343,6 +344,7 @@ Real-client and UI screenshots live in `docs/` (added after the manual checks). 
 - Search filters in Python after a city-scoped query: fine for 120 restaurants, not for 100,000.
 - A raw MCP client can acknowledge its own high-value order after a fresh preview; this is audited (`high_value_fast_ack`), not blocked. Genie's two human yeses close that gap for the chat.
 - Opening hours are advisory by default (`HOURS_POLICY=advisory`): a closed-now restaurant is orderable with a warning.
+- L8.1: `reorder` runs only when the current message asks to repeat an order (code gate); the 40-intent evals used users without history, and the re-run (6 intents, with history) was not repeated with the gate off, so the prompt is not proven redundant.
 - No email verification or password reset. Caches (weather) are per instance.
 - Group orders are not built. Voice input needs Chrome or Edge.
 
