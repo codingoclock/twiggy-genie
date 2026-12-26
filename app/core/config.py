@@ -60,6 +60,15 @@ class Settings(BaseSettings):
     sim_speed: float = 6  # simulated minutes per real minute
     confirmation_ttl_min: int = 10
     high_value_threshold: int = 2000
+    # place_order accepted within this many seconds of an *_ACK_REQUIRED reply is flagged as a
+    # probable self-acknowledgement (audited, never blocked: we measure before we block).
+    ack_min_human_gap_s: int = 4
+
+    # Live order tracking (SSE): how often a stream re-reads the status, and how long one
+    # stream lives before it asks the browser to reconnect (serverless functions are capped).
+    tracking_poll_s: float = 2
+    tracking_stream_max_s: float = 240
+    tracking_ping_s: float = 10
     delivery_fee_flat: int = 25
     cross_city_policy: str = "warn"  # warn | strict
     cart_max_qty_per_item: int = 20

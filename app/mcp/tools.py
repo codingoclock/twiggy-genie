@@ -29,7 +29,9 @@ from app.mcp.outputs import (
     OrdersOut,
     PreviewResult,
     ProfileResult,
+    ReorderResult,
     SearchOut,
+    UsualResult,
 )
 from app.mcp.runtime import run_tool
 from app.models import User
@@ -40,10 +42,13 @@ from app.schemas.commerce import (
     OrderOut,
     PreviewOut,
     ProfileOut,
+    ReorderOut,
     SearchResponse,
+    UsualOut,
 )
 from app.services import cart as cart_service
 from app.services import orders as order_service
+from app.services import preferences as preference_service
 from app.services import search as search_service
 from app.services.profile import profile_out
 
@@ -106,14 +111,22 @@ PREVIEW_DESCRIPTION = (
     "delivery address from the profile, warnings) and a confirmation_id that works once and "
     "expires in 10 minutes. Show the summary to the user and get an explicit yes before "
     "place_order. requires_acknowledgement lists extra confirmations needed: 'high_value' "
-    "(total over 2,000 rupees) and/or 'over_budget' (above the user's budget)."
+    "(total over 2,000 rupees) and/or 'over_budget' (above the user's budget). For those, "
+    "place_order first answers *_ACK_REQUIRED and cancels the confirmation_id: ask the user to "
+    "confirm the amount a SECOND time, then call preview_order again. Never set "
+    "acknowledged_total on your own: it must come from a second, explicit user confirmation "
+    "of the amount."
 )
 PLACE_DESCRIPTION = (
     "Place the order. Call ONLY after the user explicitly said yes to the preview_order summary; "
     "it needs that confirmation_id (no id, no order). If requires_acknowledgement had "
-    "high_value or over_budget, ask the user again and pass acknowledge_high_value / "
-    "acknowledge_over_budget=true only after their second explicit yes. Delivery always goes to "
-    "the profile address; it cannot be changed here."
+    "high_value or over_budget, the first call returns HIGH_VALUE_ACK_REQUIRED / "
+    "OVER_BUDGET_ACK_REQUIRED and the id is cancelled: ask the user 'This order totals Rs N. "
+    "Do you want to place it?', and only after their second explicit yes call preview_order "
+    "again, then place_order with the NEW id and acknowledged_total=N (the exact total). "
+    "Never set acknowledged_total on your own: it must come from a second, explicit user "
+    "confirmation of the amount. Delivery always goes to the profile address; it cannot be "
+    "changed here."
 )
 TRACK_DESCRIPTION = (
     "Status of an order: PLACED, ACCEPTED, PREPARING, OUT_FOR_DELIVERY, DELIVERED or CANCELLED, "
@@ -122,6 +135,19 @@ TRACK_DESCRIPTION = (
 CANCEL_DESCRIPTION = (
     "Cancel an order. Allowed while it is PLACED, ACCEPTED or PREPARING; refused once it is "
     "OUT_FOR_DELIVERY or DELIVERED. Confirm with the user first. Returns the order."
+)
+USUAL_DESCRIPTION = (
+    "The user's usual: the restaurant they order from most (last 90 days), the dishes they "
+    "order most there with typical quantity, and their last order. Use it for 'my usual' or "
+    "'the usual from <restaurant>'. has_usual=false means there is nothing to repeat. "
+    "Changes nothing."
+)
+REORDER_DESCRIPTION = (
+    "Repeat a past order: puts its dishes back in the cart (default: the last order that was "
+    "not cancelled; or pass order_id). Every safety rule runs again with today's profile, so "
+    "a dish that is now unsafe or unavailable is skipped and listed in `skipped` with the "
+    "reason: tell the user. replace_cart=true (default) empties the cart first. It NEVER "
+    "places an order: next call preview_order and get an explicit yes."
 )
 LIST_ORDERS_DESCRIPTION = "The user's recent orders, newest first, with their status."
 PROFILE_DESCRIPTION = (
@@ -287,16 +313,41 @@ def place_order(
     confirmation_id: ConfirmationId,
     acknowledge_high_value: Annotated[
         bool,
-        Field(description="True only after a second explicit yes to a total over 2,000 rupees"),
+        Field(
+            description="Legacy flag, NOT enough on its own: pass acknowledged_total instead. "
+            "Never set it on your own."
+        ),
     ] = False,
     acknowledge_over_budget: Annotated[
-        bool, Field(description="True only after a second explicit yes to going over budget")
+        bool,
+        Field(
+            description="Legacy flag, NOT enough on its own: pass acknowledged_over_budget_total "
+            "instead. Never set it on your own."
+        ),
     ] = False,
+    acknowledged_total: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="The exact order total in rupees, repeated after the user's SECOND "
+            "explicit yes to a total over 2,000 rupees. Never set it on your own; it must come "
+            "from a second, explicit user confirmation of the amount, on a fresh preview.",
+        ),
+    ] = None,
+    acknowledged_over_budget_total: Annotated[
+        int | None,
+        Field(
+            gt=0,
+            description="The exact order total in rupees, repeated after the user's SECOND "
+            "explicit yes to going over their budget. Never set it on your own.",
+        ),
+    ] = None,
 ) -> Annotated[CallToolResult, OrderResult]:
     def action(db: Session, user: User, now: datetime):
         return order_service.place_order(
-            db, user, now, confirmation_id, acknowledge_high_value, acknowledge_over_budget
-        )
+            db, user, now, confirmation_id, acknowledge_high_value, acknowledge_over_budget,
+            acknowledged_total, acknowledged_over_budget_total,
+        )  # fmt: skip
 
     return run_tool("place_order", action, _order_summary)
 
@@ -330,6 +381,49 @@ def list_orders(
         return f"{len(out.orders)} recent order(s)."
 
     return run_tool("list_orders", action, summarize)
+
+
+def get_usual() -> Annotated[CallToolResult, UsualResult]:
+    def action(db: Session, user: User, now: datetime):
+        return preference_service.get_usual(db, user, now) or UsualOut(
+            has_usual=False, order_count=0
+        )
+
+    def summarize(out: UsualOut) -> str:
+        if not out.has_usual:
+            return "No usual yet: no order in the last 90 days."
+        return (
+            f"Usual: {out.usual_restaurant_name} ({out.usual_restaurant_orders} orders), "
+            f"{len(out.usual_items)} regular dish(es)."
+        )
+
+    return run_tool("get_usual", action, summarize)
+
+
+def reorder(
+    order_id: Annotated[
+        str | None,
+        Field(
+            pattern=r"^ord_[A-Za-z0-9_-]+$",
+            description="Order to repeat; omit for the last non-cancelled order",
+        ),
+    ] = None,
+    replace_cart: Annotated[
+        bool, Field(description="True (default) = empty the cart first")
+    ] = True,
+) -> Annotated[CallToolResult, ReorderResult]:
+    def action(db: Session, user: User, now: datetime):
+        return preference_service.reorder(db, user, now, order_id, replace_cart)
+
+    def summarize(out: ReorderOut) -> str:
+        line = (
+            f"Repeated order {out.order_id} from {out.restaurant_name}: {_cart_summary(out.cart)}"
+        )
+        if out.skipped:
+            line += " Skipped: " + "; ".join(f"{s.dish} ({s.code})" for s in out.skipped) + "."
+        return line
+
+    return run_tool("reorder", action, summarize, order_id=order_id)
 
 
 def get_profile() -> Annotated[CallToolResult, ProfileResult]:

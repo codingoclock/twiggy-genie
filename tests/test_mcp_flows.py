@@ -117,13 +117,31 @@ def test_high_value_needs_a_second_explicit_yes(mcp_url, db) -> None:
         preview = data(await call(s, "preview_order"))
         cid = preview["confirmation_id"]
         without = await call(s, "place_order", confirmation_id=cid)
-        with_ack = await call(s, "place_order", confirmation_id=cid, acknowledge_high_value=True)
-        return preview, without, with_ack
+        bool_only = await call(s, "place_order", confirmation_id=cid, acknowledge_high_value=True)
+        fresh = data(await call(s, "preview_order"))
+        total = fresh["total"]
+        bool_fresh = await call(
+            s, "place_order", confirmation_id=fresh["confirmation_id"], acknowledge_high_value=True
+        )
+        fresh2 = data(await call(s, "preview_order"))
+        wrong = await call(
+            s,
+            "place_order",
+            confirmation_id=fresh2["confirmation_id"],
+            acknowledged_total=total - 1,
+        )
+        right = await call(
+            s, "place_order", confirmation_id=fresh2["confirmation_id"], acknowledged_total=total
+        )
+        return preview, without, bool_only, bool_fresh, wrong, right
 
-    preview, without, with_ack = run_as(mcp_url, token, scenario)
+    preview, without, bool_only, bool_fresh, wrong, right = run_as(mcp_url, token, scenario)
     assert "high_value" in preview["requires_acknowledgement"]
     assert error_code(without) == "HIGH_VALUE_ACK_REQUIRED"
-    assert data(with_ack)["status"] == "PLACED"  # the same id still worked after the refusal
+    assert error_code(bool_only) == "CONFIRMATION_INVALIDATED"  # the id died with the request
+    assert error_code(bool_fresh) == "HIGH_VALUE_ACK_REQUIRED"  # a bare boolean is not enough
+    assert error_code(wrong) == "ACK_TOTAL_MISMATCH"
+    assert data(right)["status"] == "PLACED"  # fresh preview + the echoed total
 
 
 def test_confirmation_id_traps(mcp_url, db, clock) -> None:

@@ -77,7 +77,7 @@ def test_preview_rechecks_hard_rules_and_audits(db) -> None:
 def test_high_value_and_over_budget_flags(db) -> None:
     rich = make_user(db, "r@x.com", diet="nonveg")
     p = ready_cart(db, rich, dish="D0603")  # 2200 + 25
-    assert p.requires_acknowledgement == ["high_value"] and "acknowledge_high_value" in p.next_step
+    assert p.requires_acknowledgement == ["high_value"] and "acknowledged_total=2225" in p.next_step
     poor = make_user(db, "p@x.com", default_budget=100)
     p2 = ready_cart(db, poor)
     assert p2.requires_acknowledgement == ["over_budget"]
@@ -161,18 +161,18 @@ def test_address_change_after_preview_invalidates(db) -> None:
     assert code_of(place_order, db, user, NOW, p.confirmation_id) == "CART_CHANGED"
 
 
-def test_high_value_needs_ack_then_same_id_works(db) -> None:
+def test_high_value_needs_ack_then_a_fresh_preview_works(db) -> None:
     user = make_user(db, diet="nonveg")
     p = ready_cart(db, user, dish="D0603")
     with pytest.raises(DomainError) as exc:
         place_order(db, user, NOW, p.confirmation_id)
-    assert (
-        exc.value.code == "HIGH_VALUE_ACK_REQUIRED"
-        and "acknowledge_high_value=true" in exc.value.message
-    )
+    assert exc.value.code == "HIGH_VALUE_ACK_REQUIRED"
+    assert "acknowledged_total=2225" in exc.value.message
     assert order_count(db) == 0
-    assert get_cart(db, user, NOW).items  # cart intact: the failed attempt rolled back
-    order = place_order(db, user, NOW, p.confirmation_id, acknowledge_high_value=True)
+    assert get_cart(db, user, NOW).items  # cart intact: the failed attempt placed nothing
+    # the old id is dead; a fresh preview plus the echoed total goes through
+    p2 = preview_order(db, user, NOW)
+    order = place_order(db, user, NOW, p2.confirmation_id, acknowledged_total=2225)
     assert order.total == 2225
 
 
@@ -180,7 +180,9 @@ def test_over_default_budget_ack(db) -> None:
     user = make_user(db, default_budget=100)
     p = ready_cart(db, user)
     assert code_of(place_order, db, user, NOW, p.confirmation_id) == "OVER_BUDGET_ACK_REQUIRED"
-    assert place_order(db, user, NOW, p.confirmation_id, acknowledge_over_budget=True).total == 145
+    p2 = preview_order(db, user, NOW)
+    order = place_order(db, user, NOW, p2.confirmation_id, acknowledged_over_budget_total=145)
+    assert order.total == 145
 
 
 def test_explicit_max_total_replaces_default_budget_ack(db) -> None:
@@ -223,6 +225,8 @@ def test_address_comes_from_profile_not_input(db) -> None:
         "confirmation_id",
         "acknowledge_high_value",
         "acknowledge_over_budget",
+        "acknowledged_total",
+        "acknowledged_over_budget_total",
     }
     user = make_user(db)
     order = place_order(db, user, NOW, ready_cart(db, user).confirmation_id)

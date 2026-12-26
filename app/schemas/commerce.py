@@ -180,6 +180,8 @@ class PlaceOrderBody(BaseModel):
     confirmation_id: str
     acknowledge_high_value: bool = False
     acknowledge_over_budget: bool = False
+    acknowledged_total: int | None = Field(None, gt=0)
+    acknowledged_over_budget_total: int | None = Field(None, gt=0)
 
 
 class PreviewOut(BaseModel):
@@ -243,3 +245,45 @@ class OrderListOut(BaseModel):
     """list_orders result (a tool's output schema must be an object, not a bare list)."""
 
     orders: list[OrderOut]
+
+
+# ------------------------------------------------ "your usual" (G2)
+class UsualItem(BaseModel):
+    dish_id: str
+    name: str
+    qty: int = Field(description="Typical quantity per order (the most common one)")
+    times_ordered: int = Field(description="In how many of the counted orders this dish was in")
+
+
+class LastOrderOut(BaseModel):
+    order_id: str
+    restaurant_id: str
+    restaurant_name: str
+    items: list[UsualItem]
+    total: int
+    placed_at: str
+
+
+class UsualOut(BaseModel):
+    has_usual: bool = Field(description="False when there is no order in the last 90 days")
+    order_count: int = Field(description="All the user's non-cancelled orders")
+    usual_restaurant_id: str | None = None
+    usual_restaurant_name: str | None = None
+    usual_restaurant_orders: int = Field(default=0, description="Orders there in the last 90 days")
+    usual_items: list[UsualItem] = []
+    last_order: LastOrderOut | None = None
+
+
+class SkippedItem(BaseModel):
+    dish: str = Field(description="Dish name")
+    dish_id: str
+    code: str = Field(description="Why, e.g. ALLERGEN_CONFLICT or RESTAURANT_CLOSED")
+    reason: str
+
+
+class ReorderOut(BaseModel):
+    order_id: str = Field(description="The past order that was repeated")
+    restaurant_name: str
+    cart: CartView
+    skipped: list[SkippedItem] = Field(description="Dishes that could not be added now, and why")
+    next_step: str

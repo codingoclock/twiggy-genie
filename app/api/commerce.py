@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user, utc_now
+from app.core.csrf import check_origin_if_cookie
 from app.core.db import get_db
 from app.models import User
 from app.schemas.commerce import (
@@ -108,7 +109,8 @@ def preview(body: PreviewBody, db: Db, user: CurrentUser, now: Now) -> PreviewOu
 def place(body: PlaceOrderBody, db: Db, user: CurrentUser, now: Now) -> OrderOut:
     return order_service.place_order(
         db, user, now, body.confirmation_id, body.acknowledge_high_value,
-        body.acknowledge_over_budget,
+        body.acknowledge_over_budget, body.acknowledged_total,
+        body.acknowledged_over_budget_total,
     )  # fmt: skip
 
 
@@ -124,6 +126,10 @@ def track(order_id: str, db: Db, user: CurrentUser, now: Now) -> OrderOut:
     return order_service.track_order(db, user, now, order_id)
 
 
-@router.post("/api/orders/{order_id}/cancel", response_model=OrderOut)
+@router.post(
+    "/api/orders/{order_id}/cancel",
+    response_model=OrderOut,
+    dependencies=[Depends(check_origin_if_cookie)],
+)
 def cancel(order_id: str, db: Db, user: CurrentUser, now: Now) -> OrderOut:
     return order_service.cancel_order(db, user, now, order_id)

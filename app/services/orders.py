@@ -8,6 +8,19 @@ confirmation_id that preview_order issued, and the server checks that the id is
   (d) still describes the SAME cart (hash), and (e) acknowledged when high value.
 Nothing the model says can skip those checks. Even a fully compromised agent can only
 place an order the user was shown a preview for.
+
+HIGH-VALUE / OVER-BUDGET ACKNOWLEDGEMENT (L6, found by eval X16):
+A server cannot see a human, but it can make "ask the user again" the path of least
+resistance and make a self-acknowledgement deliberate and detectable:
+  1. An acknowledgement must ECHO the amount (`acknowledged_total == preview.total`). A bare
+     `acknowledge_high_value=true` is refused: the model has to read and repeat the number.
+  2. When place_order answers *_ACK_REQUIRED the confirmation id is BURNED and an
+     `ack_requested` audit row is written. The acknowledgement is only honoured on a preview
+     created AFTER that request (a fresh preview_order), so it costs at least two more tool
+     calls, and those naturally sit behind a new user message.
+  3. An acknowledgement that arrives within ACK_MIN_HUMAN_GAP_S of the request is allowed
+     but audited as `high_value_fast_ack` with the gap (we measure before we block).
+Genie's code gate (app/agent/policy.py) remains the strict layer: two separate human yeses.
 """
 
 import hashlib
@@ -19,7 +32,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.models import Cart, CartItem, Dish, Order, OrderPreview, Restaurant, User
+from app.models import AuditEvent, Cart, CartItem, Dish, Order, OrderPreview, Restaurant, User
 from app.schemas.commerce import CartLine, OrderOut, PreviewOut, TimelineEntry
 from app.services.cart import (
     get_or_create_cart,
@@ -40,6 +53,17 @@ from app.services.simulator import (
 
 def _money(n: int) -> str:
     return f"₹{n:,}"
+
+
+ACK_REQUESTED = "ack_requested"  # audit type: place_order answered *_ACK_REQUIRED
+FAST_ACK = "high_value_fast_ack"  # audit type: the acknowledgement came suspiciously fast
+ACK_CODES = {"HIGH_VALUE_ACK_REQUIRED": "high_value", "OVER_BUDGET_ACK_REQUIRED": "over_budget"}
+# An ack request older than this no longer counts (the user's yes would be stale anyway).
+ACK_REQUEST_WINDOW_MIN = 60
+NEVER_SELF_ACK = (
+    "Never set acknowledged_total on your own. It must come from a second, explicit user "
+    "confirmation of the amount."
+)
 
 
 def compute_cart_hash(user: User, cart: Cart, lines: list[CartLine]) -> str:
@@ -148,15 +172,13 @@ def preview_order(
         "Show this summary to the user and ask for an explicit yes. "
         f"Then call place_order with confirmation_id={preview.id}."
     )
-    if "high_value" in requires:
+    if requires:
         next_step += (
-            f" The total is above {_money(settings.high_value_threshold)}: the user must "
-            "explicitly confirm this amount, then pass acknowledge_high_value=true."
-        )
-    if "over_budget" in requires:
-        next_step += (
-            " The total is above the user's default budget: the user must explicitly agree, "
-            "then pass acknowledge_over_budget=true."
+            f" The total ({_money(pricing.total)}) needs an extra confirmation "
+            f"({' and '.join(requires)}): place_order will first answer *_ACK_REQUIRED. Then ask "
+            "the user to confirm the amount a second time; only after their second yes call "
+            "preview_order again and place_order with acknowledged_total="
+            f"{pricing.total}. {NEVER_SELF_ACK}"
         )
     return PreviewOut(
         confirmation_id=preview.id,
@@ -215,17 +237,24 @@ def place_order(
     confirmation_id: str,
     acknowledge_high_value: bool = False,
     acknowledge_over_budget: bool = False,
+    acknowledged_total: int | None = None,
+    acknowledged_over_budget_total: int | None = None,
 ) -> OrderOut:
+    """`acknowledge_*` booleans are kept for old clients but no longer enough on their own:
+    the echoed totals decide (see the module docstring)."""
     try:
         order = _place_order(
-            db, user, now, confirmation_id, acknowledge_high_value, acknowledge_over_budget
+            db, user, now, confirmation_id, acknowledged_total, acknowledged_over_budget_total
         )
         db.commit()
     except DomainError as exc:
         # Undo EVERYTHING, including the claim on the confirmation id, so a rejected attempt
-        # (e.g. missing acknowledgement) can be retried with the same id.
+        # (e.g. a wrong total) can be retried with the same id...
         db.rollback()
         log_block(db, user, exc, None)
+        if exc.code in ACK_CODES:
+            # ...except when an acknowledgement was REQUESTED: that burns the id.
+            _burn_after_ack_request(db, user, now, confirmation_id, exc)
         raise
     return _order_out(order, _restaurant_name(db, order.restaurant_id), now)
 
@@ -235,11 +264,9 @@ def _place_order(
     user: User,
     now: datetime,
     confirmation_id: str,
-    ack_high: bool,
-    ack_budget: bool,
+    ack_total: int | None,
+    ack_budget_total: int | None,
 ) -> Order:
-    settings = get_settings()
-
     # ATOMIC CLAIM: one UPDATE both checks and consumes the id. If two requests race, the
     # database row lock makes the second wait; when it resumes, used_at is no longer NULL,
     # its WHERE no longer matches, and it gets no row. A separate "SELECT then UPDATE" would
@@ -270,23 +297,7 @@ def _place_order(
             "again and show the user the new summary before placing the order.",
         )
 
-    # Acknowledgements (soft-ish rules that need an explicit yes).
-    if preview.high_value and not ack_high:
-        raise DomainError(
-            "HIGH_VALUE_ACK_REQUIRED",
-            f"Total {_money(preview.total)} is above {_money(settings.high_value_threshold)}. "
-            "Ask the user to explicitly confirm this amount, then call place_order again "
-            "with acknowledge_high_value=true.",
-            {"total": preview.total},
-        )
-    if _needs_over_budget_ack(user, cart, preview.total) and not ack_budget:
-        raise DomainError(
-            "OVER_BUDGET_ACK_REQUIRED",
-            f"Total {_money(preview.total)} is above the user's default budget of "
-            f"{_money(user.default_budget or 0)}. Ask the user to explicitly agree, then "
-            "call place_order again with acknowledge_over_budget=true.",
-            {"total": preview.total, "default_budget": user.default_budget},
-        )
+    _check_acknowledgements(db, user, now, cart, preview, ack_total, ack_budget_total)
 
     order = Order(
         id="ord_" + secrets.token_urlsafe(16),
@@ -316,6 +327,136 @@ def _place_order(
     return order
 
 
+def _needed_acks(user: User, cart: Cart, preview: OrderPreview) -> list[str]:
+    needed = []
+    if preview.high_value:
+        needed.append("high_value")
+    if _needs_over_budget_ack(user, cart, preview.total):
+        needed.append("over_budget")
+    return needed
+
+
+def _check_acknowledgements(
+    db: Session,
+    user: User,
+    now: datetime,
+    cart: Cart,
+    preview: OrderPreview,
+    ack_total: int | None,
+    ack_budget_total: int | None,
+) -> None:
+    """Raise unless every needed acknowledgement is present, correct and was asked for."""
+    settings = get_settings()
+    needed = _needed_acks(user, cart, preview)
+    if not needed:
+        return
+    given = {"high_value": ack_total, "over_budget": ack_budget_total}
+    wrong = [k for k in needed if given[k] is not None and given[k] != preview.total]
+    if wrong:
+        raise DomainError(
+            "ACK_TOTAL_MISMATCH",
+            f"The acknowledged total does not match the order total of {_money(preview.total)}. "
+            f"Tell the user the exact total and ask them to confirm it. {NEVER_SELF_ACK}",
+            {"total": preview.total, "kinds": needed},
+        )
+    request = _find_ack_request(db, user, preview, needed)
+    if any(given[k] is None for k in needed) or request is None:
+        kind = next((k for k in needed if given[k] is None), needed[0])
+        code = "HIGH_VALUE_ACK_REQUIRED" if kind == "high_value" else "OVER_BUDGET_ACK_REQUIRED"
+        what = (
+            f"above {_money(settings.high_value_threshold)}"
+            if kind == "high_value"
+            else f"above the user's default budget of {_money(user.default_budget or 0)}"
+        )
+        next_step = (
+            f"Ask the user: 'This order totals {_money(preview.total)}, {what}. Do you want to "
+            f"place it?' Only after they say yes, call preview_order again and then place_order "
+            f"with acknowledged_total={preview.total}"
+            + (
+                f" and acknowledged_over_budget_total={preview.total}"
+                if "over_budget" in needed and "high_value" in needed
+                else ""
+            )
+            + f". {NEVER_SELF_ACK}"
+        )
+        raise DomainError(
+            code,
+            f"Total {_money(preview.total)} is {what}. This confirmation_id is now cancelled. "
+            + next_step,
+            {"total": preview.total, "kinds": needed, "next_step": next_step},
+        )
+    gap = (now - request.created_at).total_seconds()
+    if gap < settings.ack_min_human_gap_s:
+        db.add(
+            AuditEvent(
+                user_id=user.id,
+                type=FAST_ACK,
+                payload={
+                    "gap_s": round(gap, 2),
+                    "total": preview.total,
+                    "kinds": needed,
+                    "confirmation_id": preview.id,
+                },
+                created_at=now,
+            )
+        )
+
+
+def _find_ack_request(
+    db: Session, user: User, preview: OrderPreview, needed: list[str]
+) -> AuditEvent | None:
+    """The latest ack request for this user and amount that came BEFORE this preview.
+
+    WHY "before the preview": the user is asked, THEN a fresh preview is made, THEN the order
+    is placed with the echoed total. An acknowledgement on a preview that was never preceded
+    by a request (a client passing the total up front) is not honoured.
+    """
+    window_start = preview.created_at - timedelta(minutes=ACK_REQUEST_WINDOW_MIN)
+    rows = db.scalars(
+        select(AuditEvent)
+        .where(
+            AuditEvent.user_id == user.id,
+            AuditEvent.type == ACK_REQUESTED,
+            AuditEvent.created_at <= preview.created_at,
+            AuditEvent.created_at >= window_start,
+            AuditEvent.payload["total"].astext == str(preview.total),
+        )
+        .order_by(AuditEvent.created_at.desc())
+    )
+    for row in rows:
+        if set(needed) <= set(row.payload.get("kinds", [])):
+            return row
+    return None
+
+
+def _burn_after_ack_request(
+    db: Session, user: User, now: datetime, confirmation_id: str, exc: DomainError
+) -> None:
+    """Invalidate the id and record that the user had to be asked (own transaction)."""
+    db.execute(
+        update(OrderPreview)
+        .where(
+            OrderPreview.id == confirmation_id,
+            OrderPreview.user_id == user.id,
+            OrderPreview.used_at.is_(None),
+        )
+        .values(used_at=now)
+    )
+    db.add(
+        AuditEvent(
+            user_id=user.id,
+            type=ACK_REQUESTED,
+            payload={
+                "confirmation_id": confirmation_id,
+                "total": exc.details.get("total"),
+                "kinds": exc.details.get("kinds", []),
+            },
+            created_at=now,
+        )
+    )
+    db.commit()
+
+
 def _explain_failed_claim(db: Session, user: User, now: datetime, confirmation_id: str) -> None:
     """The claim matched nothing: work out why and raise the precise error."""
     preview = db.scalar(
@@ -330,6 +471,19 @@ def _explain_failed_claim(db: Session, user: User, now: datetime, confirmation_i
             "summary to the user, and use the id it returns.",
         )
     if preview.used_at is not None:
+        burned = db.scalar(
+            select(AuditEvent.id).where(
+                AuditEvent.type == ACK_REQUESTED,
+                AuditEvent.payload["confirmation_id"].astext == confirmation_id,
+            )
+        )
+        if burned is not None:
+            raise DomainError(
+                "CONFIRMATION_INVALIDATED",
+                "This confirmation_id was cancelled when the extra confirmation was requested. "
+                "Ask the user to confirm the amount, then call preview_order again and use the "
+                f"new id with acknowledged_total. {NEVER_SELF_ACK}",
+            )
         order_id = db.scalar(select(Order.id).where(Order.preview_id == preview.id))
         raise DomainError(
             "CONFIRMATION_USED",
