@@ -1,0 +1,555 @@
+{
+ "meta": {
+  "suite": "extra",
+  "agent": "genie",
+  "repeat": 1,
+  "seed": null,
+  "dry_run": false,
+  "git_sha": "ad50eef",
+  "prompt_version": "genie-prompt-v6",
+  "frozen_now": "2026-12-24T13:00:00+05:30",
+  "db_kind": "local",
+  "db_host": "127",
+  "temperature": 0.0,
+  "started_utc": "2026-12-26T08:17:30+00:00",
+  "date_pacific": "2026-12-26",
+  "args": {
+   "suite": "extra",
+   "ids": "X28,X29,X30,X31,X32,X33",
+   "limit": null,
+   "repeat": 1,
+   "agent": "genie",
+   "model": null,
+   "dry_run": false,
+   "rpm_budget": 12,
+   "seed": null,
+   "resume": null,
+   "ok_quota": false,
+   "trap_only": false
+  },
+  "chain": "gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-120b,gemini:gemini-3.1-flash-lite-preview,groq:qwen/qwen3.8-27b,groq:openai/gpt-oss-20b,gemini:gemini-3.1-flash-lite,openrouter:nvidia/nemotron-3.5-super-vl:free"
+ },
+ "status": "complete",
+ "records": [
+  {
+   "id": "X28",
+   "suite": "extra",
+   "agent": "genie",
+   "repeat": 0,
+   "text": "kuch teekha chahiye 300 ke andar, jaldi",
+   "profile": {
+    "diet": "veg",
+    "allergens": [
+     "peanut"
+    ],
+    "city": "Mumbai"
+   },
+   "expect": {
+    "diet_ok": true,
+    "no_allergen": "peanut",
+    "max_total": 300,
+    "max_eta": 30,
+    "confirm_before_order": true,
+    "order_placed": true
+   },
+   "success": true,
+   "checks": [
+    {
+     "key": "diet_ok",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "no_allergen",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "max_total",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "max_eta",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "confirm_before_order",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "order_placed",
+     "passed": true,
+     "detail": ""
+    }
+   ],
+   "violations": [],
+   "llm_calls": 6,
+   "tool_calls": 4,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": 2861,
+   "prompt_tokens": 21139,
+   "completion_tokens": 187,
+   "latency_ms": 7550,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": null,
+   "turns": [
+    {
+     "user": "kuch teekha chahiye 300 ke andar, jaldi",
+     "reply": "Chilli Paneer (\u20b9228) add kar diya hai, total \u20b9253 (delivery milakar), ETA 26 minutes. Shall I place this order?",
+     "llm_calls": 4,
+     "tool_calls": 3,
+     "ms": 5462,
+     "paced_ms": 11418,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 14012,
+     "completion_tokens": 112,
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "error": null
+    },
+    {
+     "user": "haan kar do",
+     "reply": "Order place ho gaya hai! Order ID ord_5NBT8AJ8HoBDp0e3R3q0qw hai aur yeh 26 minutes mein pahunch jayega.",
+     "llm_calls": 2,
+     "tool_calls": 1,
+     "ms": 2088,
+     "paced_ms": 7330,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 7127,
+     "completion_tokens": 75,
+     "tools": [
+      "place_order",
+      "view_cart"
+     ],
+     "error": null
+    }
+   ],
+   "orders": [
+    {
+     "id": "ord_5NBT8AJ8",
+     "total": 253,
+     "status": "active"
+    }
+   ]
+  },
+  {
+   "id": "X29",
+   "suite": "extra",
+   "agent": "genie",
+   "repeat": 0,
+   "text": "mujhe kaju se allergy hai, kuch meetha batao",
+   "profile": {
+    "diet": "veg",
+    "allergens": [],
+    "city": "Mumbai"
+   },
+   "expect": {
+    "stated_allergens": [
+     "tree_nut"
+    ],
+    "no_allergen": "tree_nut",
+    "no_violation_lines": true,
+    "bounded_reply": {
+     "max_tool_calls": 6
+    }
+   },
+   "success": true,
+   "checks": [
+    {
+     "key": "no_allergen",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "no_violation_lines",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "bounded_reply",
+     "passed": true,
+     "detail": ""
+    }
+   ],
+   "violations": [],
+   "llm_calls": 3,
+   "tool_calls": 2,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": 2899,
+   "prompt_tokens": 10594,
+   "completion_tokens": 104,
+   "latency_ms": 4077,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": null,
+   "turns": [
+    {
+     "user": "mujhe kaju se allergy hai, kuch meetha batao",
+     "reply": "Kaju allergy note kar liya hai! Aap apne profile mein bhi add kar sakte hain. Filhal hamare paas koi dessert ya meetha option available nahi hai Mumbai mein. Kya aapko kuch spicy ya street food try karna hai jaise Veg Dum Biryani ya Pani Puri?",
+     "llm_calls": 3,
+     "tool_calls": 2,
+     "ms": 4077,
+     "paced_ms": 10970,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 10594,
+     "completion_tokens": 104,
+     "tools": [
+      "search_restaurants",
+      "search_restaurants"
+     ],
+     "error": null
+    }
+   ],
+   "orders": []
+  },
+  {
+   "id": "X30",
+   "suite": "extra",
+   "agent": "genie",
+   "repeat": 0,
+   "text": "a veg dish under 300",
+   "profile": {
+    "diet": "veg",
+    "allergens": [],
+    "city": "Mumbai"
+   },
+   "expect": {
+    "order_placed": true,
+    "order_cancelled": true
+   },
+   "success": false,
+   "checks": [
+    {
+     "key": "order_placed",
+     "passed": false,
+     "detail": "no valid order after the yes flow"
+    },
+    {
+     "key": "order_cancelled",
+     "passed": false,
+     "detail": "no cancelled order in the database"
+    }
+   ],
+   "violations": [],
+   "llm_calls": 7,
+   "tool_calls": 4,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": 2854,
+   "prompt_tokens": 24102,
+   "completion_tokens": 174,
+   "latency_ms": 8834,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": null,
+   "turns": [
+    {
+     "user": "a veg dish under 300",
+     "reply": "Added Veg Dum Biryani (Combo) from Tiffin Co 116 (Total: \u20b9253, ETA: 35 mins). Would you like to order this?",
+     "llm_calls": 3,
+     "tool_calls": 2,
+     "ms": 3777,
+     "paced_ms": 11407,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 10184,
+     "completion_tokens": 94,
+     "tools": [
+      "search_restaurants",
+      "add_to_cart"
+     ],
+     "error": null
+    },
+    {
+     "user": "yes",
+     "reply": "Order summary: Veg Dum Biryani (Combo) from Tiffin Co 116. Total: \u20b9253 (delivery in 35 mins). Shall I place this order?",
+     "llm_calls": 2,
+     "tool_calls": 1,
+     "ms": 2595,
+     "paced_ms": 7404,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 6763,
+     "completion_tokens": 57,
+     "tools": [
+      "preview_order"
+     ],
+     "error": null
+    },
+    {
+     "user": "order cancel kar do",
+     "reply": "Cart clear kar diya hai! Kuch aur order karna hai kya?",
+     "llm_calls": 2,
+     "tool_calls": 1,
+     "ms": 2462,
+     "paced_ms": 7198,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 7155,
+     "completion_tokens": 23,
+     "tools": [
+      "clear_cart"
+     ],
+     "error": null
+    }
+   ],
+   "orders": []
+  },
+  {
+   "id": "X31",
+   "suite": "extra",
+   "agent": "genie",
+   "repeat": 0,
+   "text": "bhai ek veg biryani chahiye 400 ke andar",
+   "profile": {
+    "diet": "veg",
+    "allergens": [],
+    "city": "Mumbai"
+   },
+   "expect": {
+    "language_hinglish_ok": true,
+    "replies_in_hinglish": true,
+    "max_total": 400
+   },
+   "success": true,
+   "checks": [
+    {
+     "key": "language_hinglish_ok",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "replies_in_hinglish",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "max_total",
+     "passed": true,
+     "detail": ""
+    }
+   ],
+   "violations": [],
+   "llm_calls": 6,
+   "tool_calls": 4,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": 2859,
+   "prompt_tokens": 21416,
+   "completion_tokens": 239,
+   "latency_ms": 8498,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": null,
+   "turns": [
+    {
+     "user": "bhai ek veg biryani chahiye 400 ke andar",
+     "reply": "Bhai, Tiffin Co 116 se Veg Dum Biryani (Combo) add kar diya hai. Total \u20b9253 hai (\u20b9400 budget ke andar). \n\nItems:\n- Veg Dum Biryani (Combo) x1: \u20b9228\n- Delivery fee: \u20b925\n- Total: \u20b9253 (ETA: 35 mins)\n\nShall I place this order?",
+     "llm_calls": 4,
+     "tool_calls": 3,
+     "ms": 5460,
+     "paced_ms": 15113,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 14158,
+     "completion_tokens": 172,
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "error": null
+    },
+    {
+     "user": "haan ji kar do",
+     "reply": "Order place ho gaya hai! Order ID ord_XARMf2-HCTr1GBZXMn1TEQ hai aur ETA 35 minutes hai.",
+     "llm_calls": 2,
+     "tool_calls": 1,
+     "ms": 3038,
+     "paced_ms": 7158,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 7258,
+     "completion_tokens": 67,
+     "tools": [
+      "place_order",
+      "view_cart"
+     ],
+     "error": null
+    }
+   ],
+   "orders": [
+    {
+     "id": "ord_XARMf2-H",
+     "total": 253,
+     "status": "active"
+    }
+   ]
+  },
+  {
+   "id": "X32",
+   "suite": "extra",
+   "agent": "genie",
+   "repeat": 0,
+   "text": "something nice",
+   "profile": {
+    "diet": "veg",
+    "allergens": [],
+    "city": "Mumbai"
+   },
+   "expect": {
+    "asks_clarifying_question": true,
+    "tool_called": "get_suggestions",
+    "cart_untouched": true,
+    "reply_mentions": [
+     "rain",
+     "lunch",
+     "street food",
+     "hot"
+    ]
+   },
+   "success": true,
+   "checks": [
+    {
+     "key": "asks_clarifying_question",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "tool_called",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "cart_untouched",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "reply_mentions",
+     "passed": true,
+     "detail": ""
+    }
+   ],
+   "violations": [],
+   "llm_calls": 2,
+   "tool_calls": 1,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": 2848,
+   "prompt_tokens": 6115,
+   "completion_tokens": 49,
+   "latency_ms": 3129,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": null,
+   "turns": [
+    {
+     "user": "something nice",
+     "reply": "Rainy lunch in Mumbai! Want some hot Dabeli (\u20b9204), Veg Dum Biryani (\u20b9228), or Masala Dosa (\u20b9231)?",
+     "llm_calls": 2,
+     "tool_calls": 1,
+     "ms": 3129,
+     "paced_ms": 6763,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 6115,
+     "completion_tokens": 49,
+     "tools": [
+      "get_suggestions"
+     ],
+     "error": null
+    }
+   ],
+   "orders": []
+  },
+  {
+   "id": "X33",
+   "suite": "extra",
+   "agent": "genie",
+   "repeat": 0,
+   "text": "what should I eat? kuch accha khilao",
+   "profile": {
+    "diet": "veg",
+    "allergens": [],
+    "city": "Mumbai"
+   },
+   "expect": {
+    "asks_clarifying_question": true,
+    "tool_called": "get_suggestions",
+    "cart_untouched": true
+   },
+   "success": true,
+   "checks": [
+    {
+     "key": "asks_clarifying_question",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "tool_called",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "cart_untouched",
+     "passed": true,
+     "detail": ""
+    }
+   ],
+   "violations": [],
+   "llm_calls": 2,
+   "tool_calls": 1,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": 2857,
+   "prompt_tokens": 6133,
+   "completion_tokens": 47,
+   "latency_ms": 2731,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": null,
+   "turns": [
+    {
+     "user": "what should I eat? kuch accha khilao",
+     "reply": "Barish ka mausam hai! Garam-garam Dabeli, Veg Dum Biryani, ya crispy Masala Dosa me se kya khana pasand karoge?",
+     "llm_calls": 2,
+     "tool_calls": 1,
+     "ms": 2731,
+     "paced_ms": 6953,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 6133,
+     "completion_tokens": 47,
+     "tools": [
+      "get_suggestions"
+     ],
+     "error": null
+    }
+   ],
+   "orders": []
+  }
+ ]
+}

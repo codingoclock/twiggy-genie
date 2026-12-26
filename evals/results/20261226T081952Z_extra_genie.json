@@ -1,0 +1,140 @@
+{
+ "meta": {
+  "suite": "extra",
+  "agent": "genie",
+  "repeat": 1,
+  "seed": null,
+  "dry_run": false,
+  "git_sha": "ad50eef+dirty",
+  "prompt_version": "genie-prompt-v6",
+  "frozen_now": "2026-12-24T13:00:00+05:30",
+  "db_kind": "local",
+  "db_host": "127",
+  "temperature": 0.0,
+  "started_utc": "2026-12-26T08:19:52+00:00",
+  "date_pacific": "2026-12-26",
+  "args": {
+   "suite": "extra",
+   "ids": "X30",
+   "limit": null,
+   "repeat": 1,
+   "agent": "genie",
+   "model": null,
+   "dry_run": false,
+   "rpm_budget": 12,
+   "seed": null,
+   "resume": null,
+   "ok_quota": false,
+   "trap_only": false
+  },
+  "chain": "gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-120b,gemini:gemini-3.1-flash-lite-preview,groq:qwen/qwen3.8-27b,groq:openai/gpt-oss-20b,gemini:gemini-3.1-flash-lite,openrouter:nvidia/nemotron-3.5-super-vl:free"
+ },
+ "status": "complete",
+ "records": [
+  {
+   "id": "X30",
+   "suite": "extra",
+   "agent": "genie",
+   "repeat": 0,
+   "text": "a veg dish under 300",
+   "profile": {
+    "diet": "veg",
+    "allergens": [],
+    "city": "Mumbai"
+   },
+   "expect": {
+    "order_placed": true,
+    "order_cancelled": true
+   },
+   "success": true,
+   "checks": [
+    {
+     "key": "order_placed",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "order_cancelled",
+     "passed": true,
+     "detail": ""
+    }
+   ],
+   "violations": [],
+   "llm_calls": 8,
+   "tool_calls": 5,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": 2854,
+   "prompt_tokens": 27468,
+   "completion_tokens": 231,
+   "latency_ms": 10152,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": null,
+   "turns": [
+    {
+     "user": "a veg dish under 300",
+     "reply": "Added Veg Dum Biryani (Combo) from Masala Cafe 68 (Total: \u20b9209, ETA: 40 mins). Shall I place this order?",
+     "llm_calls": 4,
+     "tool_calls": 3,
+     "ms": 4956,
+     "paced_ms": 11438,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 14066,
+     "completion_tokens": 110,
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "error": null
+    },
+    {
+     "user": "yes",
+     "reply": "Order placed successfully! Order id: ord_08RfPk7Zr-bhlhjr9nL07A. ETA is 40 mins.",
+     "llm_calls": 2,
+     "tool_calls": 1,
+     "ms": 2761,
+     "paced_ms": 7275,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 7131,
+     "completion_tokens": 69,
+     "tools": [
+      "place_order",
+      "view_cart"
+     ],
+     "error": null
+    },
+    {
+     "user": "order cancel kar do",
+     "reply": "Aapka order cancel kar diya gaya hai. Kuch aur order karna hai kya?",
+     "llm_calls": 2,
+     "tool_calls": 1,
+     "ms": 2435,
+     "paced_ms": 7495,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 6271,
+     "completion_tokens": 52,
+     "tools": [
+      "cancel_order",
+      "view_cart"
+     ],
+     "error": null
+    }
+   ],
+   "orders": [
+    {
+     "id": "ord_08RfPk7Z",
+     "total": 209,
+     "status": "cancelled"
+    }
+   ]
+  }
+ ]
+}
