@@ -45,6 +45,7 @@ uv run uvicorn app.main:app --reload --port 8000
 | CONFIRMATION_TTL_MIN, HIGH_VALUE_THRESHOLD | Order confirmation rules |
 | ACK_MIN_HUMAN_GAP_S | An acknowledgement sooner than this (default 4 s) after the server asked is allowed but audited as `high_value_fast_ack` |
 | TRACKING_POLL_S, TRACKING_STREAM_MAX_S, TRACKING_PING_S | Live tracking stream: poll every 2 s, live at most 240 s then `reconnect`, `: ping` every 10 s |
+| WEATHER_PROVIDER, WEATHER_TIMEOUT_S, WEATHER_CACHE_MINUTES | Suggestions weather: `open_meteo` (free, no key), `fixed` (evals/tests) or `off`; 3 s timeout; 30-minute per-city cache. Any failure means "no weather", never an error |
 | ETA_SPEED_KMPH, ETA_ROAD_FACTOR, ETA_HANDOVER_MIN | Delivery ETA model |
 | EVAL_TOKEN_TTL_HOURS, EVAL_TOKEN_RATE_LIMIT_PER_MIN | `/api/eval/token` limits |
 | APP_ENV, LOG_LEVEL | Environment and logging |
@@ -96,6 +97,7 @@ Live smoke test: `uv run python scripts/smoke_commerce.py --base-url <url>`.
 | `cancel_order` | Cancel while PLACED/ACCEPTED/PREPARING | no | `order_id` |
 | `list_orders` | Recent orders | yes | `limit` |
 | `get_usual` | Your usual restaurant and dishes (last 90 days) and your last order | yes | none |
+| `get_suggestions` | Meal time in India + current weather + suggested cuisines + up to 5 safe, orderable top dishes. Read-only: never touches the cart. Calls the free weather API (so `openWorldHint` is true) | yes | none |
 | `reorder` | Put a past order back in the cart; every guardrail runs again, unsafe dishes are skipped and listed; never places an order | no | `order_id` (optional, default: last non-cancelled), `replace_cart` |
 
 ### High-value confirmation (above Rs 2,000 or over budget)
@@ -150,7 +152,7 @@ The token goes in an env var so the space in `Bearer <token>` is never a command
 
 ## Genie agent
 Open `/chat` after logging in. Genie is a streaming chat agent that orders food through the
-**same 14 MCP tools** an external client uses (in-process, same bearer-auth middleware, a
+**same 15 MCP tools** an external client uses (in-process, same bearer-auth middleware, a
 short-lived token minted per chat request and revoked when it ends; the browser never sees it).
 
 _Screenshot placeholder: `docs/chat-ui.png` (chat with the tool trace, live cart panel and confirmation card)._
@@ -191,6 +193,21 @@ errors and invalid replies; never on a 400 (that is our bug).
 tool round trip; prints no secrets). `scripts/genie_smoke.py --base-url <url>` plays four real
 conversations against a deployment (uses roughly 15-20 LLM calls, so do not loop it).
 
+## Bonus features (L7)
+Three bonuses are built. None of them can bypass a safety rule: they only change what the user types, hears or is suggested. Every dish still goes through the same guardrails and the same confirmation gate.
+
+**1. Hinglish.** Genie answers in the user's style (English, Roman-script Hinglish, or Hindi for Devanagari). The server also understands Hinglish input in code, not only through the model: allergy words (`mungfali`, `kaju`, `doodh`, `anda`, `gehu`, `jhinga`... and "kaju se allergy hai"), budgets ("300 ke andar", "300 tak", "₹300 max"), taste and speed words (`teekha`, `halka`, `meetha`, `jaldi`, "30 minute mein", `shakahari`), and yes/no ("haan ji", "kar do bhai", "abhi nahi", "ruko"). Try: *"kuch teekha chahiye 300 ke andar, jaldi"*, then *"haan kar do"*. The confirmation card shows Hinglish buttons when you wrote Hinglish.
+
+**2. Time and weather suggestions.** `get_suggestions` (MCP tool, `GET /api/suggestions`, chat chip and a badge such as "Lunch · 24°C, light rain") maps the Indian meal time (breakfast 06-11, lunch 11-16, snacks 16-19, dinner 19-23, late night 23-06) and the weather (Open-Meteo, free, no key) to cuisines, then returns up to 5 dishes that are safe for the user and orderable now (late night: only restaurants open right now). Genie uses it for vague requests ("something nice", "kuch accha khilao"): it asks ONE question with 2-3 options and never adds to the cart. If the weather API is slow or down, suggestions still work without weather.
+
+**3. Voice (browser-native).** A mic button fills the message box using the browser's speech recognition (Chrome/Edge; language English (India) or Hindi), shows interim text, and sends after 1.2 s unless you edit it. "🔊 Voice replies" reads Genie's final reply aloud (markdown removed, prices as "rupees N", long replies shortened with "details are on screen"). A spoken "yes" is an ordinary chat message: the server-side confirmation (and the second confirmation above Rs 2,000) is unchanged and nothing is ever auto-confirmed. Browsers without speech support simply hide the mic.
+
+**Privacy.** We never record or upload audio. In Chrome, speech recognition is done by the browser vendor's service, so your audio goes to them, not to us. Only the text you send reaches our server.
+
+**Not built: group orders.** One cart shared by several people needs a new data model (group, guests, per-guest items), a share link and per-guest safety checks (each guest's own allergens and diet). That is too much to do safely in the time left, and a half-safe version would be worse than none. Design sketch (future work): tables `groups(id, owner_user_id, share_token_hash, expires_at)`, `group_members(group_id, user_id)` and `group_items(group_id, user_id, dish_id, qty)`; the owner shares a link, each guest signs in and adds items under their OWN token, so every item is checked against THAT guest's allergens and diet by the same `check_dish_for_user`; only the owner can preview and place, and the confirmation id covers the whole group cart. Why it is hard: one restaurant per group, concurrent edits, and a safety check per guest at preview time.
+
+**Manual checks still pending (after L8):** Hinglish order in the chat UI, suggestion chip and weather badge, voice on Chrome desktop and Android Chrome. Screenshots to add: `docs/hinglish-chat.png`, `docs/suggestion-chip-weather.png`, `docs/voice-mic.png`.
+
 ## Test logins
 Three demo accounts are created by `scripts/seed.py` (password: see the submission notes).
 
@@ -217,8 +234,10 @@ create a token (shown once, valid 90 days). The MCP URL is `<base url>/mcp`.
 ## Feature status
 | ID | Status | ID | Status | ID | Status |
 |---|---|---|---|---|---|
-| M1 | done | G1 | done | Bonus | planned |
-| M2 | done | G2 | done | | |
+| M1 | done | G1 | done | Bonus: Hinglish | done (live check pending) |
+| M2 | done | G2 | done | Bonus: time/weather suggestions | done (live check pending) |
+| | | | | Bonus: voice (browser) | done (live check pending) |
+| | | | | Bonus: group orders | not built (future work: see below) |
 | M3 | done (real-client screenshot pending) | G3 | done | | |
 | M4 | done | | | | |
 | M5 | done (MCP layer + Genie's confirmation gate) | | | | |
@@ -284,3 +303,4 @@ Gemini daily-quota reset (13:30 IST).
 - 2026-12-24 (L4): Claude Code built the Genie agent (OpenAI-compatible model fallback chain with hard timeouts, in-process MCP client, a code-level confirmation gate, the SSE endpoint and chat UI), the search-text normalizer and the scripted-model tests; I reviewed the policy and gate logic and verified streaming and tool calls against the real models.
 - 2026-12-24 (L5): Claude Code fixed the search loop (`best_matches`, search budget), added an app-wide frozen clock, built the eval harness (checks, simulated user, raw external-client agent, 23 edge cases) and fixed what the evals found (request-stated allergens, first-yes counting, false "placed" claims, Gemini unsigned tool calls, restaurant numbers in search); I reviewed each fix and the failure analysis in `evals/FAILURES.md`.
 - 2026-12-25 (L6): Claude Code hardened the server-side high-value rule (echoed total, cancelled id, fresh preview, fast-ack audit), added `get_usual`/`reorder` with the chat chip and recent orders, and built the live order-tracking stream and card; I reviewed the rule design and the tests and verified the flows live.
+- 2026-12-26 (L7): Claude Code built the bonus features: Hinglish understanding in the server code (allergen words, budgets, taste and yes/no phrases) plus Hinglish chips, time-of-day and weather suggestions (`get_suggestions`, chip and badge), and browser-native voice input and replies, with tests and six new eval cases; I reviewed the design and the safety reasoning; live verification pending.
