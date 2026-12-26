@@ -231,6 +231,7 @@ def test_the_page_script_never_uses_innerhtml() -> None:
     """The browser code renders model/tool text with textContent only (see chat.js header)."""
     from pathlib import Path
 
-    source = Path("app/web/static/chat.js").read_text()
-    assert "innerHTML" not in source and "insertAdjacentHTML" not in source
-    assert "outerHTML" not in source and "document.write" not in source
+    for name in ("chat.js", "helpers.js", "voice.js"):  # L7: the new files follow the same rule
+        source = Path("app/web/static/" + name).read_text()
+        assert "innerHTML" not in source and "insertAdjacentHTML" not in source, name
+        assert "outerHTML" not in source and "document.write" not in source, name
