@@ -69,7 +69,7 @@ sequenceDiagram
     P-->>G: allowed (later message, id matches, plain yes)
     G->>T: place_order(confirmation_id)
     T->>S: atomic claim of the id, create order
-    G-->>U: order card; tracking over SSE
+    G-->>U: order card, then tracking over SSE
     loop every 2 s, up to 240 s
         S-->>U: status changes (SSE /api/orders/{id}/events)
     end
