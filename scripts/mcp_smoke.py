@@ -136,7 +136,7 @@ async def happy_path(u: Session_) -> None:
     record(
         "every tool has an outputSchema",
         all(t.output_schema for t in tools),
-        "all 12" if all(t.output_schema for t in tools) else "missing",
+        f"all {len(tools)}" if all(t.output_schema for t in tools) else "missing",
     )
     profile = await u.call("get_profile")
     record(
