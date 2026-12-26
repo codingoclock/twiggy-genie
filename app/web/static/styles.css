@@ -99,3 +99,10 @@ button.small { padding: 3px 10px; font-size: 12px; flex: 0 0 auto; }
 .tracking .bar { height: 6px; background: #eee3d6; border-radius: 3px; overflow: hidden; }
 .tracking .bar-fill { height: 100%; width: 0; background: #2a6f3f; transition: width .6s ease; }
 .status-line { align-self: flex-start; font-size: 13.5px; }
+
+/* L7 voice controls */
+.mic { padding: 0 .7rem; }
+.mic.listening { background: #c0392b; color: #fff; }
+.voice-bar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; padding: .3rem 0; font-size: .85rem; }
+#voice-status { cursor: default; }
+.weather-badge { font-size: .85rem; color: var(--muted, #666); margin-bottom: .5rem; }

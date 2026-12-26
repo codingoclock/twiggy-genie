@@ -17,6 +17,8 @@
   let sessionId = boot.session_id;
   let busy = false;
   let lastCard = null;
+  let lastUserText = "";
+  const helpers = window.GenieHelpers;
 
   // ---------------------------------------------------------------- helpers
   function el(tag, className, text) {
@@ -303,11 +305,13 @@
       card.appendChild(el("p", "highlight", "Over your budget — you'll be asked to confirm twice."));
     }
     for (const w of p.warnings || []) card.appendChild(el("p", "warn", w));
-    const yes = el("button", "", "Confirm order");
-    const no = el("button", "secondary", "Not yet");
-    // The buttons only SEND A NORMAL MESSAGE. The server-side gate still decides.
-    yes.addEventListener("click", () => send("Yes, place the order."));
-    no.addEventListener("click", () => send("Not yet."));
+    // Hinglish chips when the user wrote Hinglish. Either way the buttons only SEND A
+    // NORMAL MESSAGE. The server-side gate still decides.
+    const hinglish = helpers.isHinglish(lastUserText);
+    const yes = el("button", "", hinglish ? "Haan, order kar do" : "Confirm order");
+    const no = el("button", "secondary", hinglish ? "Abhi nahi" : "Not yet");
+    yes.addEventListener("click", () => send(hinglish ? "Haan, order kar do" : "Yes, place the order."));
+    no.addEventListener("click", () => send(hinglish ? "Abhi nahi" : "Not yet."));
     card.append(yes, no);
     t.turn.appendChild(card);
     lastCard = card;
@@ -373,6 +377,8 @@
         t.meta.appendChild(el("span", "muted", " " + counts));
       }
       if (!t.text.trim() && !t.bubble.classList.contains("error-bubble")) t.bubble.textContent = "(no reply)";
+      // voice.js listens for this to read the FINAL reply aloud (if the user switched that on)
+      if (t.text.trim() && !t.failed) document.dispatchEvent(new CustomEvent("genie:reply", { detail: { text: t.text } }));
     }
     scrollDown();
   }
@@ -391,6 +397,8 @@
     text = (text || "").trim();
     if (!text || busy) return;
     setBusy(true);
+    lastUserText = text;
+    document.dispatchEvent(new CustomEvent("genie:send", { detail: { text } }));
     if (lastCard) lastCard.classList.add("stale");
     messagesEl.appendChild(el("div", "bubble user", text));
     input.value = "";
@@ -491,5 +499,29 @@
       hello.turn.appendChild(chip);
     }
   }
+  loadSuggestions(!boot.messages.length);
   input.focus();
+
+  // The weather call can take up to 3 s on the server, so the page never waits for it:
+  // this runs after everything else is drawn, and any failure just means no badge/chip.
+  async function loadSuggestions(withChip) {
+    try {
+      const res = await fetch("/api/suggestions");
+      if (!res.ok) return;
+      const s = await res.json();
+      const badge = document.getElementById("weather-badge");
+      badge.textContent = helpers.badgeText(s);
+      badge.hidden = false;
+      if (withChip) {
+        const chip = el("button", "quick-reply", helpers.chipText(s));
+        chip.addEventListener("click", () => {
+          chip.remove();
+          send("Suggest something for this weather");
+        });
+        messagesEl.appendChild(chip);
+      }
+    } catch (e) {
+      /* no weather, no chip: the chat works without it */
+    }
+  }
 })();

@@ -6,13 +6,20 @@
   <section class="chat-col">
     <div id="messages" class="messages" aria-live="polite"></div>
     <form id="composer" class="composer" autocomplete="off">
-      <textarea id="input" rows="1" maxlength="2000" placeholder="Ask Genie for food… (Enter to send, Shift+Enter for a new line)" aria-label="Message"></textarea>
+      <textarea id="input" rows="1" maxlength="2000" placeholder="Ask Genie… (English ya Hinglish dono chalega)" aria-label="Message"></textarea>
+      <button id="mic" class="mic" type="button" aria-label="Speak" aria-pressed="false" title="Speak your message">🎤</button>
       <button id="send" type="submit">Send</button>
     </form>
+    <div id="voice-bar" class="voice-bar">
+      <select id="voice-lang" aria-label="Voice language"><option value="en-IN">English (India)</option><option value="hi-IN">हिन्दी</option></select>
+      <label class="voice-replies"><input type="checkbox" id="voice-replies"> 🔊 Voice replies</label>
+      <span id="voice-status" class="muted" role="status" aria-live="polite"></span>
+    </div>
   </section>
   <aside id="cart-panel" class="cart-panel">
     <button id="cart-toggle" class="cart-toggle" type="button">Cart</button>
     <div class="cart-body">
+      <div id="weather-badge" class="weather-badge" hidden></div>
       <div id="profile-box" class="profile-box"></div>
       <h2>Your cart</h2>
       <div id="cart"></div>
@@ -24,4 +31,4 @@
 </main>
 <script type="application/json" id="boot">{{ boot|tojson }}</script>
 {% endblock %}
-{% block scripts %}<script src="/static/chat.js"></script>{% endblock %}
+{% block scripts %}<script src="/static/helpers.js"></script><script src="/static/chat.js"></script><script src="/static/voice.js"></script>{% endblock %}
