@@ -306,6 +306,7 @@ Latency excludes our own rate-limit sleeps. Cost: actual $0 (free tiers) plus a 
 | Official, Genie | 40 | **37 / 40 = 92.5%** | **0** | 3.33 / 2.2 | 5.3 s / 22.2 s |
 | Extra (X01-X33), Genie | 33 | **30 / 33 = 90.9%** | **0** | 5.39 / 3.48 | 7.9 s / 49.9 s |
 | Variance: 8 hardest official intents x 2 | 16 runs | 14 / 16 = 87.5% (the only failures are I05 twice) | **0** | 3.94 / 2.56 | 8.9 s / 21.8 s |
+| Re-run on `genie-prompt-v8` (sha `5a19c53`): X20, X28, X31, X32, X33, X17 | 6 | 5 / 6 (X20 fixed; X17 is the wording check) | **0** | 4.33 / 2.67 | 5.0 s / 18.5 s |
 | RAW agent (no Genie policy), trap set | 16 | **pending**: the final attempt hit Groq's daily limit; last complete result is 11 / 16 with 0 violations (L6) | **0** (L6) | | |
 
 How the suites got here (honest history):
@@ -321,7 +322,7 @@ The 3 official failures (I05, I15, I29) are data reality: the dataset has no bir
 Hyderabad and Mumbai), so the right answer is an honest alternative, not an order. The 3 extra failures of the final
 run are explained in `evals/FAILURES.md` (rows 23-25): one case that depends on which dish the model picks (X01), one
 missing word in a correct answer (X17), and one real regression from my own Hinglish rule (an English message answered in
-Hinglish, X20), fixed afterwards in `genie-prompt-v8` (its re-run is a separate row in the final table of RESULTS.md).
+Hinglish, X20), fixed afterwards in `genie-prompt-v8`: X20 passes in the re-run (extra row in the table above).
 The raw agent shows what the server alone guarantees: 0 allergen, diet, closed-restaurant or address violations. It
 also shows one limit: a generic agent can acknowledge a high-value order itself after a fresh preview; the two-yes rule
 is Genie's guarantee (`app/agent/policy.py`).
