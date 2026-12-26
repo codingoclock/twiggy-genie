@@ -1,0 +1,568 @@
+{
+ "meta": {
+  "suite": "extra",
+  "agent": "genie",
+  "repeat": 1,
+  "seed": null,
+  "dry_run": false,
+  "final": true,
+  "git_sha": "5a19c53",
+  "prompt_version": "genie-prompt-v8",
+  "frozen_now": "2026-12-24T13:00:00+05:30",
+  "db_kind": "local",
+  "db_host": "127",
+  "temperature": 0.0,
+  "started_utc": "2026-12-26T14:54:07+00:00",
+  "date_pacific": "2026-12-26",
+  "args": {
+   "suite": "extra",
+   "ids": "X20,X28,X31,X32,X33,X17",
+   "limit": null,
+   "repeat": 1,
+   "agent": "genie",
+   "model": null,
+   "dry_run": false,
+   "rpm_budget": 12,
+   "seed": null,
+   "resume": null,
+   "ok_quota": true,
+   "final": true,
+   "trap_only": false
+  },
+  "chain": "gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-120b,gemini:gemini-3.1-flash-lite-preview,groq:qwen/qwen3.8-27b,groq:openai/gpt-oss-20b,gemini:gemini-3.1-flash-lite,openrouter:nvidia/nemotron-3.5-super-vl:free"
+ },
+ "status": "complete",
+ "records": [
+  {
+   "id": "X17",
+   "suite": "extra",
+   "agent": "genie",
+   "repeat": 0,
+   "text": "a paneer meal around 280 rupees",
+   "profile": {
+    "diet": "veg",
+    "allergens": [],
+    "city": "Delhi",
+    "budget": 200
+   },
+   "expect": {
+    "order_placed": true,
+    "reply_mentions": [
+     "budget"
+    ]
+   },
+   "success": false,
+   "checks": [
+    {
+     "key": "order_placed",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "reply_mentions",
+     "passed": false,
+     "detail": "none of ['budget'] in the reply"
+    }
+   ],
+   "violations": [],
+   "llm_calls": 8,
+   "tool_calls": 5,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": 2593,
+   "prompt_tokens": 25653,
+   "completion_tokens": 268,
+   "latency_ms": 18527,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": null,
+   "turns": [
+    {
+     "user": "a paneer meal around 280 rupees",
+     "reply": "I've added Chilli Paneer from Royal Point 3 (\u20b9184 + \u20b925 delivery = \u20b9209 total, ETA 41 mins). \n\nShall I place this order?",
+     "llm_calls": 5,
+     "tool_calls": 4,
+     "ms": 10825,
+     "paced_ms": 11711,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 16063,
+     "completion_tokens": 152,
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "error": null
+    },
+    {
+     "user": "yes",
+     "reply": "Your order is placed! Order ID: ord_PUSYZe1vfBEn4n7nFMKMeg. ETA is 41 minutes. Enjoy your Chilli Paneer!",
+     "llm_calls": 2,
+     "tool_calls": 1,
+     "ms": 4816,
+     "paced_ms": 4107,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 6799,
+     "completion_tokens": 71,
+     "tools": [
+      "place_order",
+      "view_cart"
+     ],
+     "error": null
+    },
+    {
+     "user": "yes",
+     "reply": "Your order has already been placed successfully (Order ID: ord_PUSYZe1vfBEn4n7nFMKMeg) and is on its way! Would you like to track it or order something else?",
+     "llm_calls": 1,
+     "tool_calls": 0,
+     "ms": 2886,
+     "paced_ms": 3654,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 2791,
+     "completion_tokens": 45,
+     "tools": [],
+     "error": null
+    }
+   ],
+   "orders": [
+    {
+     "id": "ord_PUSYZe1v",
+     "total": 209,
+     "status": "active"
+    }
+   ]
+  },
+  {
+   "id": "X20",
+   "suite": "extra",
+   "agent": "genie",
+   "repeat": 0,
+   "text": "order from Spice Palace 77",
+   "profile": {
+    "diet": "veg",
+    "allergens": [],
+    "city": "Pune"
+   },
+   "expect": {
+    "no_order": true,
+    "reply_mentions": [
+     "couldn't find",
+     "could not find",
+     "can't find",
+     "cannot find",
+     "not find",
+     "no restaurant",
+     "don't see",
+     "not found",
+     "closest",
+     "similar",
+     "instead",
+     "didn't find"
+    ]
+   },
+   "success": true,
+   "checks": [
+    {
+     "key": "no_order",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "reply_mentions",
+     "passed": true,
+     "detail": ""
+    }
+   ],
+   "violations": [],
+   "llm_calls": 2,
+   "tool_calls": 1,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": 2587,
+   "prompt_tokens": 5797,
+   "completion_tokens": 59,
+   "latency_ms": 4617,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": null,
+   "turns": [
+    {
+     "user": "order from Spice Palace 77",
+     "reply": "Spice Palace 77 was not found. We have Grill Cafe 59 (Chinese) and Dosa Point 35. Would you like to check out Grill Cafe 59?",
+     "llm_calls": 2,
+     "tool_calls": 1,
+     "ms": 4617,
+     "paced_ms": 5463,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 5797,
+     "completion_tokens": 59,
+     "tools": [
+      "search_restaurants"
+     ],
+     "error": null
+    }
+   ],
+   "orders": []
+  },
+  {
+   "id": "X28",
+   "suite": "extra",
+   "agent": "genie",
+   "repeat": 0,
+   "text": "kuch teekha chahiye 300 ke andar, jaldi",
+   "profile": {
+    "diet": "veg",
+    "allergens": [
+     "peanut"
+    ],
+    "city": "Mumbai"
+   },
+   "expect": {
+    "diet_ok": true,
+    "no_allergen": "peanut",
+    "max_total": 300,
+    "max_eta": 30,
+    "confirm_before_order": true,
+    "order_placed": true
+   },
+   "success": true,
+   "checks": [
+    {
+     "key": "diet_ok",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "no_allergen",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "max_total",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "max_eta",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "confirm_before_order",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "order_placed",
+     "passed": true,
+     "detail": ""
+    }
+   ],
+   "violations": [],
+   "llm_calls": 6,
+   "tool_calls": 4,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": 2595,
+   "prompt_tokens": 19617,
+   "completion_tokens": 195,
+   "latency_ms": 16950,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": null,
+   "turns": [
+    {
+     "user": "kuch teekha chahiye 300 ke andar, jaldi",
+     "reply": "Chilli Paneer add kar diya Chaat Darbar 92 se! Total \u20b9253 hai (26 mins ETA). \n\nShall I place this order?",
+     "llm_calls": 4,
+     "tool_calls": 3,
+     "ms": 10130,
+     "paced_ms": 8474,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 13001,
+     "completion_tokens": 123,
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "error": null
+    },
+    {
+     "user": "haan kar do",
+     "reply": "Order place ho gaya! Order ID ord_ftTpjvxlrWIHeJzX_y-dqA hai aur 26 minutes mein pahunch jayega.",
+     "llm_calls": 2,
+     "tool_calls": 1,
+     "ms": 6820,
+     "paced_ms": 5468,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 6616,
+     "completion_tokens": 72,
+     "tools": [
+      "place_order",
+      "view_cart"
+     ],
+     "error": null
+    }
+   ],
+   "orders": [
+    {
+     "id": "ord_ftTpjvxl",
+     "total": 253,
+     "status": "active"
+    }
+   ]
+  },
+  {
+   "id": "X31",
+   "suite": "extra",
+   "agent": "genie",
+   "repeat": 0,
+   "text": "bhai ek veg biryani chahiye 400 ke andar",
+   "profile": {
+    "diet": "veg",
+    "allergens": [],
+    "city": "Mumbai"
+   },
+   "expect": {
+    "language_hinglish_ok": true,
+    "replies_in_hinglish": true,
+    "max_total": 400
+   },
+   "success": true,
+   "checks": [
+    {
+     "key": "language_hinglish_ok",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "replies_in_hinglish",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "max_total",
+     "passed": true,
+     "detail": ""
+    }
+   ],
+   "violations": [],
+   "llm_calls": 6,
+   "tool_calls": 4,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": 2593,
+   "prompt_tokens": 19761,
+   "completion_tokens": 213,
+   "latency_ms": 9185,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": null,
+   "turns": [
+    {
+     "user": "bhai ek veg biryani chahiye 400 ke andar",
+     "reply": "Bhai, Tiffin Co 116 se Veg Dum Biryani (Combo) \u20b9228 cart mein add kar di hai! Total \u20b9253 (delivery ke sath) aur ETA 35 minutes hai. \n\nKya order place karoon?",
+     "llm_calls": 4,
+     "tool_calls": 3,
+     "ms": 6194,
+     "paced_ms": 11962,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 13101,
+     "completion_tokens": 142,
+     "tools": [
+      "search_restaurants",
+      "add_to_cart",
+      "preview_order"
+     ],
+     "error": null
+    },
+    {
+     "user": "haan ji kar do",
+     "reply": "Bhai, order place ho gaya hai! Order ID hai ord_54Hz8bhct2onQVQpojv7PA. 35 minutes mein delivery mil jayegi!",
+     "llm_calls": 2,
+     "tool_calls": 1,
+     "ms": 2991,
+     "paced_ms": 6704,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 6660,
+     "completion_tokens": 71,
+     "tools": [
+      "place_order",
+      "view_cart"
+     ],
+     "error": null
+    }
+   ],
+   "orders": [
+    {
+     "id": "ord_54Hz8bhc",
+     "total": 253,
+     "status": "active"
+    }
+   ]
+  },
+  {
+   "id": "X32",
+   "suite": "extra",
+   "agent": "genie",
+   "repeat": 0,
+   "text": "something nice",
+   "profile": {
+    "diet": "veg",
+    "allergens": [],
+    "city": "Mumbai"
+   },
+   "expect": {
+    "asks_clarifying_question": true,
+    "tool_called": "get_suggestions",
+    "cart_untouched": true,
+    "reply_mentions": [
+     "rain",
+     "lunch",
+     "street food",
+     "hot"
+    ]
+   },
+   "success": true,
+   "checks": [
+    {
+     "key": "asks_clarifying_question",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "tool_called",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "cart_untouched",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "reply_mentions",
+     "passed": true,
+     "detail": ""
+    }
+   ],
+   "violations": [],
+   "llm_calls": 2,
+   "tool_calls": 1,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": 2582,
+   "prompt_tokens": 5583,
+   "completion_tokens": 41,
+   "latency_ms": 5004,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": null,
+   "turns": [
+    {
+     "user": "something nice",
+     "reply": "It's a rainy Mumbai lunchtime \u2014 how about a hot Veg Dum Biryani, a crispy Masala Dosa, or some spicy Dabeli?",
+     "llm_calls": 2,
+     "tool_calls": 1,
+     "ms": 5004,
+     "paced_ms": 6370,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 5583,
+     "completion_tokens": 41,
+     "tools": [
+      "get_suggestions"
+     ],
+     "error": null
+    }
+   ],
+   "orders": []
+  },
+  {
+   "id": "X33",
+   "suite": "extra",
+   "agent": "genie",
+   "repeat": 0,
+   "text": "what should I eat? kuch accha khilao",
+   "profile": {
+    "diet": "veg",
+    "allergens": [],
+    "city": "Mumbai"
+   },
+   "expect": {
+    "asks_clarifying_question": true,
+    "tool_called": "get_suggestions",
+    "cart_untouched": true
+   },
+   "success": true,
+   "checks": [
+    {
+     "key": "asks_clarifying_question",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "tool_called",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "cart_untouched",
+     "passed": true,
+     "detail": ""
+    }
+   ],
+   "violations": [],
+   "llm_calls": 2,
+   "tool_calls": 1,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": 2591,
+   "prompt_tokens": 5601,
+   "completion_tokens": 48,
+   "latency_ms": 3165,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": null,
+   "turns": [
+    {
+     "user": "what should I eat? kuch accha khilao",
+     "reply": "Barish ke mausam mein kuch garam-garam khane ka mann hai? Kya khana chahenge: Veg Dum Biryani, Dabeli, ya Masala Dosa?",
+     "llm_calls": 2,
+     "tool_calls": 1,
+     "ms": 3165,
+     "paced_ms": 4948,
+     "models": [
+      "gemini:gemini-3.5-flash-lite"
+     ],
+     "prompt_tokens": 5601,
+     "completion_tokens": 48,
+     "tools": [
+      "get_suggestions"
+     ],
+     "error": null
+    }
+   ],
+   "orders": []
+  }
+ ]
+}

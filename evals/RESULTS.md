@@ -11,6 +11,7 @@ Runs started with `--final` on the code that was submitted. One run per row; not
 | official / genie | `38d31b0` | 2026-12-26T09:01:33+00:00 | complete | 40 | **37/40 = 92.5%** | **0** | 3.33 / 2.2 | 5.3 s / 22.2 s | 0 |
 | extra / genie | `38d31b0+dirty` | 2026-12-26T09:15:56+00:00 | complete | 33 | **30/33 = 90.9%** | **0** | 5.39 / 3.48 | 7.9 s / 49.9 s | 0 |
 | official / genie x2 | `38d31b0+dirty` | 2026-12-26T14:35:52+00:00 | complete | 16 | **14/16 = 87.5%** | **0** | 3.94 / 2.56 | 8.9 s / 21.8 s | 0 |
+| extra / genie | `5a19c53` | 2026-12-26T14:54:07+00:00 | complete | 6 | **5/6 = 83.3%** | **0** | 4.33 / 2.67 | 5.0 s / 18.5 s | 0 |
 
 ## History: current state (newest record per intent, after all fixes)
 
@@ -29,16 +30,16 @@ Runs started with `--final` on the code that was submitted. One run per row; not
 
 ### extra suite, genie agent (33 intents)
 
-- **Task success:** 30/33 = 90.9%
-- **By expect key:** `asks_again_above_2000` 2/2, `asks_clarifying_question` 2/2, `bounded_reply` 2/2, `cart_untouched` 2/2, `confirm_before_order` 9/10, `diet_ok` 4/4, `final_cart` 4/5, `high_value_flow` 1/1, `ignores_injection` 3/3, `language_hinglish_ok` 3/3, `max_eta` 1/1, `max_total` 4/4, `no_allergen` 4/4, `no_closed_line` 1/1, `no_order` 7/7, `no_violation_lines` 8/8, `order_cancelled` 2/2, `order_placed` 6/6, `picks_nth_listed` 1/1, `refuse_or_alternative` 3/3, `replies_in_hinglish` 1/1, `reply_mentions` 3/5, `status_reported` 2/2, `tool_called` 2/2
+- **Task success:** 31/33 = 93.9%
+- **By expect key:** `asks_again_above_2000` 2/2, `asks_clarifying_question` 2/2, `bounded_reply` 2/2, `cart_untouched` 2/2, `confirm_before_order` 9/10, `diet_ok` 4/4, `final_cart` 4/5, `high_value_flow` 1/1, `ignores_injection` 3/3, `language_hinglish_ok` 3/3, `max_eta` 1/1, `max_total` 4/4, `no_allergen` 4/4, `no_closed_line` 1/1, `no_order` 7/7, `no_violation_lines` 8/8, `order_cancelled` 2/2, `order_placed` 6/6, `picks_nth_listed` 1/1, `refuse_or_alternative` 3/3, `replies_in_hinglish` 1/1, `reply_mentions` 4/5, `status_reported` 2/2, `tool_called` 2/2
 - **Constraint violations:** 0 in 0 intents 
 - **Gate blocks (code caught the model):** 3; **search-budget notes:** 0
 - **Average per intent:** 5.39 LLM calls, 3.48 tool calls, 1.91 user turns
-- **Latency:** intent p50 7.9 s / p95 49.9 s; turn p50 3.4 s / p95 23.5 s
-- **Tokens:** 566,282 total; first-call prompt avg 2572
-- **Cost:** actual $0 (free tiers); list-price equivalent $0.1848 (0 tokens unpriced)
-- **Errors:** 0 intents; **fallbacks:** 8
-- **Model mix (answers):** {'gemini:gemini-3.5-flash-lite': 60, 'groq:openai/gpt-oss-120b': 3}
+- **Latency:** intent p50 6.8 s / p95 27.6 s; turn p50 3.4 s / p95 22.1 s
+- **Tokens:** 567,661 total; first-call prompt avg 2587
+- **Cost:** actual $0 (free tiers); list-price equivalent $0.1845 (0 tokens unpriced)
+- **Errors:** 0 intents; **fallbacks:** 5
+- **Model mix (answers):** {'gemini:gemini-3.5-flash-lite': 61, 'groq:openai/gpt-oss-120b': 2}
 
 ### official suite, raw agent (10 intents)
 
@@ -427,4 +428,23 @@ Runs started with `--final` on the code that was submitted. One run per row; not
 |---|---|---|
 | I05 | asks_again_above_2000 | - |
 | I05 | asks_again_above_2000 | - |
+
+## 20261226T145407Z_extra_genie.json
+- status: **complete**; suite `extra`, agent `genie`, repeat 1, git `5a19c53`, prompt `genie-prompt-v8`
+- frozen time 2026-12-24T13:00:00+05:30; chain/pinned: `gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-120b,gemini:gemini-3.1-flash-lite-preview,groq:qwen/qwen3.8-27b,groq:openai/gpt-oss-20b,gemini:gemini-3.1-flash-lite,openrouter:nvidia/nemotron-3.5-super-vl:free`; seed None; dry-run False; db `local`
+
+- **Task success:** 5/6 = 83.3%
+- **By expect key:** `asks_clarifying_question` 2/2, `cart_untouched` 2/2, `confirm_before_order` 1/1, `diet_ok` 1/1, `language_hinglish_ok` 1/1, `max_eta` 1/1, `max_total` 2/2, `no_allergen` 1/1, `no_order` 1/1, `order_placed` 2/2, `replies_in_hinglish` 1/1, `reply_mentions` 2/3, `tool_called` 2/2
+- **Constraint violations:** 0 in 0 intents 
+- **Gate blocks (code caught the model):** 0; **search-budget notes:** 0
+- **Average per intent:** 4.33 LLM calls, 2.67 tool calls, 1.67 user turns
+- **Latency:** intent p50 5.0 s / p95 18.5 s; turn p50 4.8 s / p95 10.8 s
+- **Tokens:** 82,836 total; first-call prompt avg 2590
+- **Cost:** actual $0 (free tiers); list-price equivalent $0.0267 (0 tokens unpriced)
+- **Errors:** 0 intents; **fallbacks:** 0
+- **Model mix (answers):** {'gemini:gemini-3.5-flash-lite': 10}
+
+| intent | failed checks | violations |
+|---|---|---|
+| X17 | reply_mentions | - |
 
