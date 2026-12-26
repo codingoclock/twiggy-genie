@@ -14,7 +14,7 @@ WHY `fixed` exists: evals and tests must be reproducible, and real weather chang
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-import httpx
+import httpx2
 
 from app.core.config import get_settings
 
@@ -80,10 +80,10 @@ def _fetch(lat: float, lng: float) -> Weather | None:
         "current": "temperature_2m,precipitation,weather_code",
     }
     try:
-        response = httpx.get(OPEN_METEO_URL, params=params, timeout=settings.weather_timeout_s)
+        response = httpx2.get(OPEN_METEO_URL, params=params, timeout=settings.weather_timeout_s)
         response.raise_for_status()
         return parse_current(response.json())
-    except (httpx.HTTPError, ValueError):  # timeout, network, HTTP status, invalid JSON
+    except (httpx2.HTTPError, ValueError):  # timeout, network, HTTP status, invalid JSON
         return None
 
 

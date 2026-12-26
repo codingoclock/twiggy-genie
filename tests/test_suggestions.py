@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 
-import httpx
+import httpx2
 import pytest
 
 from app.core.clock import IST
@@ -65,21 +65,21 @@ def test_timeout_http_error_and_bad_json_all_give_no_weather(monkeypatch) -> Non
     _use_open_meteo(monkeypatch)
 
     def timeout(*a, **k):
-        raise httpx.ConnectTimeout("slow")
+        raise httpx2.ConnectTimeout("slow")
 
-    monkeypatch.setattr(httpx, "get", timeout)
+    monkeypatch.setattr(httpx2, "get", timeout)
     assert weather.get_weather("Delhi", 28.6, 77.2, LUNCH) is None
 
     def bad_status(*a, **k):
-        return httpx.Response(500, request=httpx.Request("GET", weather.OPEN_METEO_URL))
+        return httpx2.Response(500, request=httpx2.Request("GET", weather.OPEN_METEO_URL))
 
-    monkeypatch.setattr(httpx, "get", bad_status)
+    monkeypatch.setattr(httpx2, "get", bad_status)
     assert weather.get_weather("Delhi", 28.6, 77.2, LUNCH) is None
 
     def bad_json(*a, **k):
-        return httpx.Response(200, text="not json", request=httpx.Request("GET", "http://x"))
+        return httpx2.Response(200, text="not json", request=httpx2.Request("GET", "http://x"))
 
-    monkeypatch.setattr(httpx, "get", bad_json)
+    monkeypatch.setattr(httpx2, "get", bad_json)
     assert weather.get_weather("Delhi", 28.6, 77.2, LUNCH) is None
 
 
@@ -90,9 +90,9 @@ def test_cache_hit_within_30_minutes_and_miss_after(monkeypatch) -> None:
     def fake_get(url, params, timeout):
         calls.append(params)
         body = {"current": {"temperature_2m": 30, "precipitation": 0, "weather_code": 1}}
-        return httpx.Response(200, json=body, request=httpx.Request("GET", url))
+        return httpx2.Response(200, json=body, request=httpx2.Request("GET", url))
 
-    monkeypatch.setattr(httpx, "get", fake_get)
+    monkeypatch.setattr(httpx2, "get", fake_get)
     first = weather.get_weather("Pune", 18.5, 73.8, ist(12))
     again = weather.get_weather("Pune", 18.5, 73.8, ist(12, 29))
     assert first == again and len(calls) == 1  # hit
@@ -109,11 +109,11 @@ def test_a_failure_is_not_cached(monkeypatch) -> None:
 
     def flaky(url, params, timeout):
         if state["fail"]:
-            raise httpx.ReadTimeout("slow")
+            raise httpx2.ReadTimeout("slow")
         body = {"current": {"temperature_2m": 20, "precipitation": 0, "weather_code": 0}}
-        return httpx.Response(200, json=body, request=httpx.Request("GET", url))
+        return httpx2.Response(200, json=body, request=httpx2.Request("GET", url))
 
-    monkeypatch.setattr(httpx, "get", flaky)
+    monkeypatch.setattr(httpx2, "get", flaky)
     assert weather.get_weather("Pune", 18.5, 73.8, LUNCH) is None
     state["fail"] = False
     assert weather.get_weather("Pune", 18.5, 73.8, LUNCH) is not None
@@ -125,7 +125,7 @@ def test_provider_off_never_calls_the_network(monkeypatch) -> None:
     def boom(*a, **k):
         raise AssertionError("network used")
 
-    monkeypatch.setattr(httpx, "get", boom)
+    monkeypatch.setattr(httpx2, "get", boom)
     assert weather.get_weather("Pune", 18.5, 73.8, LUNCH) is None
 
 
