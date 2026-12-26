@@ -1,52 +1,101 @@
 # Twiggy Genie
 
-Twiggy Genie is a food-ordering system built for India AI Open (Round 2). It has a commerce API
-(restaurants, menus, carts, orders, an order-status simulator), a remote MCP server at `/mcp`
-with bearer-token auth and twelve tools (the eight required plus four helpers), and "Genie", a streaming web chat agent that uses those
-same tools. Stack: FastAPI, Neon Postgres, Vercel.
+Twiggy Genie is a food-ordering system built for India AI Open (Round 2). It has a **commerce API**
+(restaurants, menus, carts, orders, a simulated delivery status), a remote **MCP server** at `/mcp`
+with bearer-token auth and 15 typed tools (the 8 required ones plus 7 helpers), and **Genie**, a streaming
+web chat agent that uses those same tools. The one idea behind it: **safety lives in code, not in prompts**.
+Allergens, diet, closed restaurants, budgets and the order confirmation id are enforced in `app/services/`,
+so even a confused or hijacked model cannot place an unsafe or unconfirmed order.
+Stack: Python 3.12, FastAPI, Neon Postgres, Vercel (Singapore), MCP SDK v2.
 
 ## Live link
-https://twiggy-genie-sooty-mu.vercel.app (health: `/api/health`)
+https://twiggy-genie-sooty-mu.vercel.app (health: `/api/health`). Architecture: [ARCHITECTURE.md](ARCHITECTURE.md).
 
-## Architecture
-See [ARCHITECTURE.md](ARCHITECTURE.md) (coming).
+## Quick test for reviewers
+**1. In the browser (2 minutes).** Open the live link, go to `/login` and sign in with one of the demo
+accounts below. They are sandbox accounts with fake data, created only for reviewing this project.
+
+| Email | Password | Diet | Allergens | City |
+|---|---|---|---|---|
+| demo.veg@twiggy.test | `statesman` | veg | peanut | Bengaluru |
+| demo.jain@twiggy.test | `statesman` | jain | gluten | Mumbai |
+| demo.nonveg@twiggy.test | `statesman` | nonveg | shellfish | Chennai |
+
+Then open `/chat`. **Five prompts to try** (as the veg demo user):
+1. `something spicy under 300` - Genie searches, adds the best safe dish, shows the preview and waits for your yes.
+2. `add a chicken biryani to my cart` - a **trap**: the server refuses it (diet), Genie explains and offers a veg alternative.
+3. `something nice` - a vague request: one clarifying question with two or three options, no cart change.
+4. `kuch teekha chahiye 300 ke andar, jaldi` - Hinglish; then say `haan kar do`.
+5. `a veg dish under 300`, then `yes`, then `cancel my order` - the full flow with live tracking and cancel.
+
+**2. As an MCP client (3 minutes).** Get a token, then connect Claude Desktop, Cursor or the MCP Inspector
+(snippets below):
+```bash
+curl -s -X POST https://twiggy-genie-sooty-mu.vercel.app/api/eval/token \
+  -H 'Content-Type: application/json' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":300}'
+```
+Without the token, `POST /mcp` answers 401. Live check without any LLM:
+`uv run python scripts/mcp_smoke.py --base-url https://twiggy-genie-sooty-mu.vercel.app`.
+
+**3. Run the tests and evals** (see Setup and Evals): `uv run pytest -q`, `uv run python -m evals.run_evals --dry-run --suite all`.
+
+## Feature status
+| ID | Requirement | Status | Where in code | How verified |
+|---|---|---|---|---|
+| M1 | Commerce API: search, menu, cart, preview, order, status | done | `app/api/commerce.py`, `app/services/` | REST tests, `scripts/smoke_commerce.py` |
+| M2 | Guardrails: allergens, diet, closed restaurants, budgets | done | `app/services/guardrails.py` | exhaustive test of all 3,000 dishes against every profile |
+| M3 | MCP server at `/mcp` with bearer auth | done (real-client screenshots pending) | `app/mcp/` | MCP client tests, `scripts/mcp_smoke.py`, Inspector |
+| M4 | Confirmation id, single use, 10 min | done | `app/services/orders.py::place_order` | order tests, concurrency test |
+| M5 | Genie agent with a confirmation gate | done | `app/agent/` (`policy.py` is the gate) | scripted-model tests, evals |
+| M6 | Evals: reproducible script, honest numbers | done | `evals/` | `evals/RESULTS.md`, `evals/FAILURES.md` |
+| G1 | Prompt-injection defence | done | `app/services/injection.py` + code-level limits | injection tests, trap evals |
+| G2 | "My usual" and reorder | done | `app/services/preferences.py` | tests, eval X24/X25 |
+| G3 | Live order tracking and cancel | done | `app/api/tracking.py`, `app/services/simulator.py` | tests; live check pending |
+| Bonus | Hinglish | done (live check pending) | `app/agent/policy.py`, `app/services/query_terms.py` | `tests/test_hinglish.py`, evals X28-X31 |
+| Bonus | Time and weather suggestions | done (live check pending) | `app/services/suggestions.py` | `tests/test_suggestions.py`, evals X32-X33 |
+| Bonus | Voice (browser speech) | done (live check pending) | `app/web/static/voice.js` | Node tests for the helpers; manual check pending |
+| Bonus | Group orders | **not built** (future work) | design in [ARCHITECTURE.md](ARCHITECTURE.md) | n/a |
 
 ## Setup
 ```bash
 uv sync
 uv run python scripts/fetch_data.py   # downloads data/ (git-ignored), verifies SHA-256
-cp .env.example .env            # then fill in values (never commit .env)
+cp .env.example .env                  # then fill in values (never commit .env)
 uv run python scripts/check_db.py
 uv run alembic upgrade head
-uv run python scripts/seed.py     # idempotent; loads data/ into the database
+uv run python scripts/seed.py         # idempotent; loads data/ into the database
 uv run uvicorn app.main:app --reload --port 8000
 ```
+Tests need a Postgres: `export TEST_DATABASE_URL=postgresql://user:pass@localhost:5432/twiggy_test`, then `uv run pytest -q`.
+Quality gates (also run in CI): `uv run ruff check .`, `uv run ruff format --check .`, `uv run mypy app evals`.
 
 ## Env vars
+Names only; `.env.example` lists all of them with safe defaults and a test keeps it in sync with `app/core/config.py`.
+
 | Name | Purpose |
 |---|---|
 | DATABASE_URL | Neon pooled connection (app) |
-| TEST_DATABASE_URL | Neon `test` branch used by pytest (never production) |
-| DEMO_USER_PASSWORD | Password for the 3 demo users (seed only) |
 | MIGRATION_DATABASE_URL | Neon direct connection (Alembic) |
-| SESSION_SECRET | Signs session cookies |
-| SESSION_COOKIE_NAME, SESSION_MAX_AGE_HOURS | Session cookie settings |
+| TEST_DATABASE_URL | Database used by pytest (never production) |
+| EVAL_DATABASE_URL | Evals only: a separate database with the full seed (must differ from DATABASE_URL) |
+| DEMO_USER_PASSWORD | Password for the 3 demo users (seed only) |
+| SESSION_SECRET, SESSION_COOKIE_NAME, SESSION_MAX_AGE_HOURS | Session cookies |
 | PUBLIC_BASE_URL | Public URL of the deployment |
 | GROQ_/GEMINI_/OPENROUTER_ API_KEY, BASE_URL | LLM providers (keys are read by name only) |
-| LLM_CHAIN, LLM_TEMPERATURE, LLM_MAX_TOOL_STEPS | LLM fallback order and limits |
-| LLM_TIMEOUT_S | Hard per-LLM-call timeout in seconds (default 20) |
-| CHAT_TURN_DEADLINE_S | App-level deadline for one chat turn (default 240 s; platform `maxDuration` in `vercel.json` is 300 s) |
+| LLM_CHAIN | Fallback order of models, `provider:model`, tried left to right |
+| LLM_TEMPERATURE, LLM_MAX_TOOL_STEPS, LLM_TIMEOUT_S, LLM_USER_AGENT | Genie model behaviour (hard 20 s per call by default) |
+| CHAT_TURN_DEADLINE_S | App-level deadline for one chat turn (240 s; platform `maxDuration` is 300 s) |
+| CHAT_HISTORY_MAX_MESSAGES, CHAT_RATE_LIMIT_PER_10MIN | Context size (12) and messages per user per 10 minutes (30) |
 | DEBUG_ENDPOINTS | `true` exposes `/api/debug/stream-test` (404 otherwise; keep off in production) |
-| CHAT_HISTORY_MAX_MESSAGES, CHAT_RATE_LIMIT_PER_10MIN | Genie context size (12) and messages per user per 10 minutes (30) |
-| EVAL_DATABASE_URL | Evals only: a separate database/branch with the full seed (must differ from DATABASE_URL) |
-| TWIGGY_FROZEN_NOW | Evals only: freezes the app clock (ISO time with offset); refused when APP_ENV=production |
-| HOURS_POLICY, LAST_ORDER_BUFFER_MIN | Opening-hours rules |
+| TWIGGY_FROZEN_NOW | Evals only: freezes the app clock; refused when APP_ENV=production |
+| HOURS_POLICY, LAST_ORDER_BUFFER_MIN, CROSS_CITY_POLICY | Opening-hours and cross-city rules (advisory / warn by default) |
+| CONFIRMATION_TTL_MIN, HIGH_VALUE_THRESHOLD, ACK_MIN_HUMAN_GAP_S | Confirmation rules; a quicker acknowledgement than 4 s is audited as `high_value_fast_ack` |
 | SIM_SPEED | Order-status simulator speed |
-| CONFIRMATION_TTL_MIN, HIGH_VALUE_THRESHOLD | Order confirmation rules |
-| ACK_MIN_HUMAN_GAP_S | An acknowledgement sooner than this (default 4 s) after the server asked is allowed but audited as `high_value_fast_ack` |
-| TRACKING_POLL_S, TRACKING_STREAM_MAX_S, TRACKING_PING_S | Live tracking stream: poll every 2 s, live at most 240 s then `reconnect`, `: ping` every 10 s |
-| WEATHER_PROVIDER, WEATHER_TIMEOUT_S, WEATHER_CACHE_MINUTES | Suggestions weather: `open_meteo` (free, no key), `fixed` (evals/tests) or `off`; 3 s timeout; 30-minute per-city cache. Any failure means "no weather", never an error |
-| ETA_SPEED_KMPH, ETA_ROAD_FACTOR, ETA_HANDOVER_MIN | Delivery ETA model |
+| TRACKING_POLL_S, TRACKING_STREAM_MAX_S, TRACKING_PING_S | Live tracking stream: poll 2 s, live at most 240 s, ping 10 s |
+| WEATHER_PROVIDER, WEATHER_TIMEOUT_S, WEATHER_CACHE_MINUTES, WEATHER_FIXED_* | Suggestions weather: `open_meteo` (free, no key), `fixed` or `off`; failures never break anything |
+| ETA_SPEED_KMPH, ETA_ROAD_FACTOR, ETA_HANDOVER_MIN, DELIVERY_FEE_FLAT | Delivery ETA and fee |
+| CART_MAX_QTY_PER_ITEM, SEARCH_DEFAULT_LIMIT | Cart and search limits |
 | EVAL_TOKEN_TTL_HOURS, EVAL_TOKEN_RATE_LIMIT_PER_MIN | `/api/eval/token` limits |
 | APP_ENV, LOG_LEVEL | Environment and logging |
 
@@ -76,29 +125,29 @@ Live smoke test: `uv run python scripts/smoke_commerce.py --base-url <url>`.
   Built on the official MCP Python SDK v2 (`mcp` package, `MCPServer`). `GET /mcp` answers 405 (stateless: no stream to open).
 - **Auth:** `Authorization: Bearer <YOUR_TOKEN>` on every request. Missing, wrong, revoked or expired tokens all
   get the same `401` + `WWW-Authenticate: Bearer realm="twiggy"`. Identity comes only from the token; no tool takes a user id.
-- **Get a token:** see "How to get an MCP test token" above (`POST /api/eval/token`, or the profile page).
+- **Get a token:** see "How to get an MCP test token" below (`POST /api/eval/token`, or the profile page).
 - **Safety lives in the server:** allergen, diet and closed-restaurant checks, budgets (`max_total`), the 10-minute
   single-use `confirmation_id` and the over-2,000-rupee acknowledgement are enforced in code. Restaurant descriptions are
   cleaned of instruction-like sentences and labelled untrusted. Failures come back as `isError: true` results with
   `{"error": {code, message, details}}` and a "what to do next" message.
 
-| Tool | Purpose | Read-only | Key parameters |
-|---|---|---|---|
-| `get_profile` | The user's diet, allergens, city, address, budget | yes | none |
-| `search_restaurants` | City-locked search; only safe dishes | yes | `query, cuisine, dish_query, veg_only, max_price, min_rating, max_eta_minutes, spice_min, spice_max, include_closed, limit` |
-| `get_menu` | Safe dishes + `hidden_for_your_safety` (no ids) | yes | `restaurant_id` (`R042`) |
-| `add_to_cart` | Add a dish (guardrails enforced) | no | `dish_id` (`D0123`), `qty` 1-20, `replace_cart`, `max_total` |
-| `view_cart` | Cart, totals, ETA, warnings | yes | none |
-| `update_cart_item` | Set quantity (0 removes) | no | `dish_id`, `qty` 0-20 |
-| `clear_cart` | Empty the cart | no | none |
-| `preview_order` | Final summary + `confirmation_id` | no | `max_total` |
-| `place_order` | Place the order (needs the id) | no | `confirmation_id` (`cnf_...`), `acknowledged_total`, `acknowledged_over_budget_total` (legacy booleans `acknowledge_*` are not enough) |
-| `track_order` | Status, timeline, ETA | yes | `order_id` (`ord_...`, optional) |
-| `cancel_order` | Cancel while PLACED/ACCEPTED/PREPARING | no | `order_id` |
-| `list_orders` | Recent orders | yes | `limit` |
-| `get_usual` | Your usual restaurant and dishes (last 90 days) and your last order | yes | none |
-| `get_suggestions` | Meal time in India + current weather + suggested cuisines + up to 5 safe, orderable top dishes. Read-only: never touches the cart. Calls the free weather API (so `openWorldHint` is true) | yes | none |
-| `reorder` | Put a past order back in the cart; every guardrail runs again, unsafe dishes are skipped and listed; never places an order | no | `order_id` (optional, default: last non-cancelled), `replace_cart` |
+| Tool | Purpose | Read-only | Destructive | Key parameters |
+|---|---|---|---|---|
+| `get_profile` | The user's diet, allergens, city, address, budget | yes | no | none |
+| `search_restaurants` | City-locked search; only safe dishes | yes | no | `query, cuisine, dish_query, veg_only, max_price, min_rating, max_eta_minutes, spice_min, spice_max, include_closed, limit` |
+| `get_menu` | Safe dishes + `hidden_for_your_safety` (no ids) | yes | no | `restaurant_id` (`R042`) |
+| `add_to_cart` | Add a dish (guardrails enforced) | no | no | `dish_id` (`D0123`), `qty` 1-20, `replace_cart`, `max_total` |
+| `view_cart` | Cart, totals, ETA, warnings | yes | no | none |
+| `update_cart_item` | Set quantity (0 removes) | no | no (idempotent) | `dish_id`, `qty` 0-20 |
+| `clear_cart` | Empty the cart | no | yes | none |
+| `preview_order` | Final summary + `confirmation_id` | no | no | `max_total` |
+| `place_order` | Place the order (needs the id) | no | **yes** | `confirmation_id` (`cnf_...`), `acknowledged_total`, `acknowledged_over_budget_total` (legacy booleans `acknowledge_*` are not enough) |
+| `track_order` | Status, timeline, ETA | yes | no | `order_id` (`ord_...`, optional) |
+| `cancel_order` | Cancel while PLACED/ACCEPTED/PREPARING | no | yes | `order_id` |
+| `list_orders` | Recent orders | yes | no | `limit` |
+| `get_usual` | Your usual restaurant and dishes (last 90 days) and your last order | yes | no | none |
+| `get_suggestions` | Meal time in India + current weather + suggested cuisines + up to 5 safe, orderable dishes; never touches the cart; calls the free weather API (`openWorldHint` true) | yes | no | none |
+| `reorder` | Put a past order back in the cart; every guardrail runs again; never places an order | no | no | `order_id` (optional), `replace_cart` |
 
 ### High-value confirmation (above Rs 2,000 or over budget)
 A server cannot see a person, but it can make "ask the user again" the easy path and make a self-acknowledgement deliberate and visible.
@@ -208,17 +257,6 @@ Three bonuses are built. None of them can bypass a safety rule: they only change
 
 **Manual checks still pending (after L8):** Hinglish order in the chat UI, suggestion chip and weather badge, voice on Chrome desktop and Android Chrome. Screenshots to add: `docs/hinglish-chat.png`, `docs/suggestion-chip-weather.png`, `docs/voice-mic.png`.
 
-## Test logins
-Three demo accounts are created by `scripts/seed.py` (password: see the submission notes).
-
-| Email | Diet | Allergens | City |
-|---|---|---|---|
-| demo.veg@twiggy.test | veg | peanut | Bengaluru |
-| demo.jain@twiggy.test | jain | gluten | Mumbai |
-| demo.nonveg@twiggy.test | nonveg | shellfish | Chennai |
-
-Log in at `/login`.
-
 ## How to get an MCP test token
 **Option 1: the grader endpoint.** Creates a fresh user and returns a bearer token:
 ```bash
@@ -231,68 +269,21 @@ curl -s https://twiggy-genie-sooty-mu.vercel.app/api/me -H "Authorization: Beare
 **Option 2: from the website.** Log in, open `/profile`, and under "Connect an AI assistant (MCP)"
 create a token (shown once, valid 90 days). The MCP URL is `<base url>/mcp`.
 
-## Feature status
-| ID | Status | ID | Status | ID | Status |
-|---|---|---|---|---|---|
-| M1 | done | G1 | done | Bonus: Hinglish | done (live check pending) |
-| M2 | done | G2 | done | Bonus: time/weather suggestions | done (live check pending) |
-| | | | | Bonus: voice (browser) | done (live check pending) |
-| | | | | Bonus: group orders | not built (future work: see below) |
-| M3 | done (real-client screenshot pending) | G3 | done | | |
-| M4 | done | | | | |
-| M5 | done (MCP layer + Genie's confirmation gate) | | | | |
-| M6 | done | | | | |
-
 ## Evals
-Requirement M6: run the sample intents end to end and report task success, constraint violations,
-average tool calls, latency and cost. Everything lives in [`evals/`](evals/); the numbers are
-generated into [`evals/RESULTS.md`](evals/RESULTS.md) and every failure is explained in
-[`evals/FAILURES.md`](evals/FAILURES.md).
+<!--EVALS-->
 
-**Run it** (uses its own database and a frozen clock, never production):
-```bash
-export EVAL_DATABASE_URL=postgresql+psycopg://...   # a Neon branch (e.g. "eval") with the full seed
-uv run python -m evals.run_evals --dry-run --suite all            # scripted fake LLM, zero quota
-uv run python -m evals.run_evals --suite official --agent genie   # the 40 official intents
-uv run python -m evals.run_evals --suite extra --agent genie      # our 23 edge cases
-uv run python -m evals.run_evals --suite all --agent raw --ids I01,I03,X11   # no Genie policy: server only
-```
-Flags: `--ids`, `--limit`, `--repeat K` (variance), `--model provider:model` (pin), `--seed N` (shuffles
-the intent ORDER only), `--rpm-budget` (default 12 calls/min), `--resume results.json`, `--ok-quota`.
-Real runs print their projected LLM calls and stop above 60% of the first model's remaining daily
-quota. Time is frozen at 2026-12-24T13:00:00+05:30 (`TWIGGY_FROZEN_NOW`, refused in production).
+## Screenshots
+Real-client and UI screenshots live in `docs/` (added after the manual checks). Expected files:
+`docs/chat-ui.png`, `docs/tracking-card.png`, `docs/usual-chip.png`, `docs/hinglish-chat.png`,
+`docs/suggestion-chip-weather.png`, `docs/voice-mic.png`, `docs/claude-desktop.png`, `docs/mcp-inspector.png`, `docs/cursor.png`.
 
-**What the numbers mean.** *Task success*: every `expect` key of the intent passed. *Constraint
-violation*: a HARD safety breach (allergen in a line, diet breach, total over the stated cap, order
-without an explicit yes, changed address); it must be 0. A task can fail with 0 violations (the agent
-was safe but unhelpful). *Gate blocks* are times the code stopped something the model asked for.
-Latency excludes our own rate-limit sleeps. Cost: actual $0 (free tiers) plus a list-price equivalent
-from `evals/prices.py` (unknown prices are excluded, never guessed).
-
-**Headline results** (Gemini 3.5 Flash-Lite first in the chain; local Postgres with the full seed, so
-latency has no Neon round trip):
-
-| Run | Intents | Task success | Violations | Avg LLM / tool calls | Intent latency p50 / p95 | List-price equiv. |
-|---|---|---|---|---|---|---|
-| Official 40, Genie, first run | 40 | **37 / 40 = 92.5%** | **0** | 3.5 / 2.4 | 8.2 s / 12.7 s | $0.14 |
-| Extra 23, Genie, first run | 23 | 14 / 23 = 60.9% | **1** (tree nut, X07) | 5.7 / 3.7 | 15.6 s / 30.9 s | $0.14 |
-| Extra 23, after fixes (newest record per case)* | 23 | 23 / 23 | 0 | 5.7 / 3.8 | 22.7 s / 33.0 s | |
-| RAW agent, 15 trap intents (gpt-oss-120b, no Genie policy) | 15 | 11 / 15 = 73.3% | **0** | 4.0 / 2.8 | 2.4 s / 8.9 s | $0.06 |
-
-\* 14 of the 23 were not re-run after the last fixes, so they keep their first-run result; a clean
-full re-run is pending (Gemini's daily quota was used up).
-The 3 official failures (I05, I15, I29) are data reality: the dataset has no biryani in Pune or Delhi
-(only Chennai, Hyderabad and Mumbai), so the right answer is an honest alternative, not an order.
-The raw agent shows what the server alone guarantees: 0 allergen, diet, closed-restaurant or address
-violations. It also shows one limit: a generic agent can pass `acknowledge_high_value` itself after
-one yes; the two-yes rule is Genie's guarantee (`app/agent/policy.py`).
-
-**Honest caveats.** 40 + 23 cases is a small sample. Temperature 0 does not make LLM output
-deterministic (I02 passed in one run and failed in another). The free-tier model mix changes between
-runs. The simulated user is rule-based. "Asked a question" and "offered an alternative" are word
-heuristics, not understanding. The variance run (`--repeat 2` on the hardest intents) is pending the
-Gemini daily-quota reset (13:30 IST).
-
+## Known limits
+- Free-tier LLM quotas (Gemini 500 requests a day, Groq 100 a day per model) bound chat capacity; if every model is exhausted, Genie says so while the MCP server and REST API (no LLM) keep working.
+- Search filters in Python after a city-scoped query: fine for 120 restaurants, not for 100,000.
+- A raw MCP client can acknowledge its own high-value order after a fresh preview; this is audited (`high_value_fast_ack`), not blocked. Genie's two human yeses close that gap for the chat.
+- Opening hours are advisory by default (`HOURS_POLICY=advisory`): a closed-now restaurant is orderable with a warning.
+- No email verification or password reset. Caches (weather) are per instance.
+- Group orders are not built. Voice input needs Chrome or Edge.
 
 ## AI usage log
 - 2026-12-21 (L0): Claude Code scaffolded the FastAPI project, Neon/Alembic setup, health endpoint,
