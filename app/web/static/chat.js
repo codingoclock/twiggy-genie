@@ -13,6 +13,7 @@
   const profileEl = document.getElementById("profile-box");
   const panel = document.getElementById("cart-panel");
   const toggle = document.getElementById("cart-toggle");
+  const recentEl = document.getElementById("recent");
   let sessionId = boot.session_id;
   let busy = false;
   let lastCard = null;
@@ -108,6 +109,127 @@
     if (cart.eta_minutes) cartEl.appendChild(el("p", "muted", `ETA about ${cart.eta_minutes} min`));
     if (cart.max_total) cartEl.appendChild(el("p", "budget", `Budget cap: ${rupees(cart.max_total)}`));
     for (const w of cart.warnings || []) cartEl.appendChild(el("p", "warn", w));
+  }
+
+  // ---------------------------------------------------------------- recent orders (G2)
+  function orderSummary(o) {
+    const count = o.items.reduce((n, x) => n + x.qty, 0);
+    return `${o.restaurant} · ${plural(count, "item")} · ${rupees(o.total)} · ${o.status}`;
+  }
+
+  function renderRecent(orders) {
+    recentEl.textContent = "";
+    if (!orders.length) {
+      recentEl.appendChild(el("p", "muted", "No orders yet."));
+      return;
+    }
+    for (const o of orders) {
+      const row = el("div", "recent-row");
+      row.appendChild(el("span", "recent-text", orderSummary(o)));
+      const again = el("button", "secondary small", "Reorder");
+      // Only SENDS A MESSAGE: Genie still previews and waits for your yes.
+      again.addEventListener("click", () => send(`Repeat my order ${o.order_id}`));
+      row.appendChild(again);
+      recentEl.appendChild(row);
+    }
+  }
+
+  function refreshRecent() {
+    fetch("/api/orders?limit=3")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((orders) => renderRecent(orders.map((o) => ({
+        order_id: o.order_id, restaurant: o.restaurant_name, items: o.items,
+        total: o.total, status: o.status,
+      }))))
+      .catch(() => { /* the list is a convenience; keep the old one */ });
+  }
+
+  // ---------------------------------------------------------------- live tracking card (G3)
+  const STAGES = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"];
+  const STAGE_LABEL = { PLACED: "Placed", ACCEPTED: "Accepted", PREPARING: "Preparing", OUT_FOR_DELIVERY: "On the way", DELIVERED: "Delivered" };
+  const STAGE_LINE = {
+    PLACED: "✅ Your order is placed.",
+    ACCEPTED: "👍 The restaurant accepted your order.",
+    PREPARING: "🍳 Your order is being prepared…",
+    OUT_FOR_DELIVERY: "🛵 Your order is on its way.",
+    DELIVERED: "🎉 Delivered. Enjoy your meal!",
+    CANCELLED: "❌ Your order was cancelled.",
+  };
+  const CANCELLABLE = ["PLACED", "ACCEPTED", "PREPARING"];
+  const streams = {};
+
+  function showTracking(o) {
+    if (streams[o.order_id]) return; // one card per order
+    const card = el("div", "tracking");
+    card.appendChild(el("strong", "", `Tracking · ${o.restaurant}`));
+    card.appendChild(el("p", "muted", `${o.items.map((x) => `${x.qty} × ${x.name}`).join(", ")} · ${rupees(o.total)}`));
+    const steps = el("ol", "steps");
+    const stepEls = {};
+    for (const s of STAGES) {
+      stepEls[s] = steps.appendChild(el("li", "", STAGE_LABEL[s]));
+    }
+    card.appendChild(steps);
+    const bar = el("div", "bar");
+    const fill = bar.appendChild(el("div", "bar-fill"));
+    card.appendChild(bar);
+    const etaEl = card.appendChild(el("p", "muted", ""));
+    const cancelBtn = el("button", "secondary", "Cancel order");
+    const note = el("p", "warn", "");
+    card.append(cancelBtn, note);
+    messagesEl.appendChild(card);
+    scrollDown();
+
+    let current = null;
+    function paint(status, etaLeft) {
+      const idx = STAGES.indexOf(status);
+      STAGES.forEach((s, i) => {
+        stepEls[s].className = i < idx ? "done" : i === idx ? "current" : "";
+      });
+      fill.style.width = (status === "CANCELLED" ? 0 : (Math.max(idx, 0) / (STAGES.length - 1)) * 100) + "%";
+      card.classList.toggle("cancelled", status === "CANCELLED");
+      etaEl.textContent =
+        status === "DELIVERED" ? "Delivered" : status === "CANCELLED" ? "Cancelled" : `About ${plural(etaLeft, "min")} left`;
+      cancelBtn.disabled = !CANCELLABLE.includes(status);
+      cancelBtn.hidden = status === "DELIVERED" || status === "CANCELLED";
+    }
+    paint(o.status, o.eta_minutes_remaining);
+    current = o.status;
+
+    // EventSource reconnects by itself (sending Last-Event-ID) when the server ends a stream
+    // after its lifetime; we only close it ourselves when the order is final.
+    const es = new EventSource(`/api/orders/${encodeURIComponent(o.order_id)}/events`);
+    streams[o.order_id] = es;
+    es.addEventListener("status", (e) => {
+      const d = JSON.parse(e.data);
+      paint(d.status, d.eta_minutes_remaining);
+      if (d.status !== current) {
+        current = d.status;
+        // a short assistant-style line, so the chat itself shows the progress
+        messagesEl.appendChild(el("div", "bubble assistant status-line", STAGE_LINE[d.status] || d.status));
+        scrollDown();
+      }
+    });
+    es.addEventListener("done", () => {
+      es.close();
+      refreshRecent();
+    });
+    cancelBtn.addEventListener("click", async () => {
+      cancelBtn.disabled = true;
+      note.textContent = "";
+      try {
+        const res = await fetch(`/api/orders/${encodeURIComponent(o.order_id)}/cancel`, { method: "POST" });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          note.textContent = (body.error && body.error.message) || "Could not cancel the order.";
+          return;
+        }
+        paint(body.status, 0); // the stream will also say CANCELLED and finish
+        refreshRecent();
+      } catch (err) {
+        note.textContent = "Could not reach the server. Try again.";
+        cancelBtn.disabled = false;
+      }
+    });
   }
 
   // ---------------------------------------------------------------- one assistant turn
@@ -234,6 +356,9 @@
       renderCart(data);
     } else if (name === "preview") {
       showPreview(t, data);
+    } else if (name === "order") {
+      showTracking(data);
+      refreshRecent();
     } else if (name === "gate") {
       t.turn.appendChild(el("p", "gate", "Genie tried to place an order before you confirmed it. Blocked."));
     } else if (name === "error") {
@@ -350,10 +475,21 @@
 
   renderProfile(boot.profile);
   renderCart(boot.cart);
+  renderRecent(boot.recent_orders || []);
   renderHistory(boot.messages);
+  if (boot.active_order) showTracking(boot.active_order);
   if (!boot.messages.length) {
     const hello = newTurn();
     renderMarkdown(hello.bubble, "Hi! Tell me what you feel like eating, e.g. *something spicy under ₹300*.");
+    if (boot.usual) {
+      // G2: one tap for the order they place most (it only sends a normal message)
+      const chip = el("button", "quick-reply", `Order my usual from ${boot.usual.restaurant}?`);
+      chip.addEventListener("click", () => {
+        chip.remove();
+        send("Order my usual");
+      });
+      hello.turn.appendChild(chip);
+    }
   }
   input.focus();
 })();

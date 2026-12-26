@@ -17,7 +17,7 @@ import queue
 import threading
 import uuid
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import datetime, timedelta
 from functools import lru_cache
 from typing import Annotated, Any
 
@@ -43,13 +43,18 @@ from app.core.csrf import check_origin
 from app.core.db import get_db
 from app.mcp import runtime
 from app.models import AuditEvent, User
+from app.schemas.commerce import OrderOut
 from app.services import cart as cart_service
+from app.services import orders as order_service
+from app.services import preferences as preference_service
 from app.services.profile import profile_out
+from app.services.simulator import CANCELLED, DELIVERED
 from app.services.tokens import create_token, revoke_token
 from app.web.templating import templates
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
+FINAL_STATUSES = {DELIVERED, CANCELLED}
 Db = Annotated[Session, Depends(get_db)]
 
 GENIE_TOKEN_HOURS = 2  # a safety net: the token is revoked at the end of the request anyway
@@ -91,11 +96,40 @@ def chat_page(request: Request, db: Db) -> Response:
         "messages": store.messages_for_ui(db, session),
         "cart": cart_service.get_cart(db, user, now).model_dump(mode="json"),
         "profile": profile_out(user).model_dump(mode="json"),
+        **_order_boot(db, user, now),
     }
     response = templates.TemplateResponse(request, "chat.html", {"boot": boot})
     # Defence in depth against XSS: only our own scripts and styles may run on this page.
     response.headers["Content-Security-Policy"] = CSP
     return response
+
+
+def _order_boot(db: Session, user: User, now: datetime) -> dict[str, Any]:
+    """What the page needs to show orders: the usual (for the greeting chip), the last three
+    orders (for the Reorder list) and the order still in progress (for the tracking card)."""
+    usual = preference_service.get_usual(db, user, now)
+    recent = order_service.list_orders(db, user, now, limit=3)
+    active = next((o for o in recent if o.status not in FINAL_STATUSES), None)
+    return {
+        "usual": (
+            {"restaurant": usual.usual_restaurant_name, "restaurant_id": usual.usual_restaurant_id}
+            if usual is not None and usual.has_usual
+            else None
+        ),
+        "recent_orders": [_recent_row(o) for o in recent],
+        "active_order": _recent_row(active) if active else None,
+    }
+
+
+def _recent_row(o: OrderOut) -> dict[str, Any]:
+    return {
+        "order_id": o.order_id,
+        "restaurant": o.restaurant_name,
+        "items": [{"name": i.name, "qty": i.qty} for i in o.items],
+        "total": o.total,
+        "status": o.status,
+        "eta_minutes_remaining": o.eta_minutes_remaining,
+    }
 
 
 @router.post("/chat/new", dependencies=[Depends(check_origin)])
