@@ -22,9 +22,9 @@ Runs started with `--final` on the code that was submitted. One run per row; not
 - **Constraint violations:** 0 in 0 intents 
 - **Gate blocks (code caught the model):** 0; **search-budget notes:** 1
 - **Average per intent:** 3.33 LLM calls, 2.2 tool calls, 1.12 user turns
-- **Latency:** intent p50 5.3 s / p95 21.5 s; turn p50 5.0 s / p95 13.1 s
-- **Tokens:** 416,305 total; first-call prompt avg 2585
-- **Cost:** actual $0 (free tiers); list-price equivalent $0.1335 (0 tokens unpriced)
+- **Latency:** intent p50 5.2 s / p95 21.5 s; turn p50 4.8 s / p95 13.1 s
+- **Tokens:** 416,977 total; first-call prompt avg 2593
+- **Cost:** actual $0 (free tiers); list-price equivalent $0.1338 (0 tokens unpriced)
 - **Errors:** 0 intents; **fallbacks:** 1
 - **Model mix (answers):** {'gemini:gemini-3.5-flash-lite': 45}
 
@@ -35,9 +35,9 @@ Runs started with `--final` on the code that was submitted. One run per row; not
 - **Constraint violations:** 0 in 0 intents 
 - **Gate blocks (code caught the model):** 3; **search-budget notes:** 0
 - **Average per intent:** 5.39 LLM calls, 3.48 tool calls, 1.91 user turns
-- **Latency:** intent p50 6.8 s / p95 27.6 s; turn p50 3.4 s / p95 22.1 s
-- **Tokens:** 567,661 total; first-call prompt avg 2587
-- **Cost:** actual $0 (free tiers); list-price equivalent $0.1845 (0 tokens unpriced)
+- **Latency:** intent p50 7.9 s / p95 27.6 s; turn p50 3.4 s / p95 22.1 s
+- **Tokens:** 567,988 total; first-call prompt avg 2590
+- **Cost:** actual $0 (free tiers); list-price equivalent $0.1846 (0 tokens unpriced)
 - **Errors:** 0 intents; **fallbacks:** 5
 - **Model mix (answers):** {'gemini:gemini-3.5-flash-lite': 61, 'groq:openai/gpt-oss-120b': 2}
 
@@ -447,4 +447,19 @@ Runs started with `--final` on the code that was submitted. One run per row; not
 | intent | failed checks | violations |
 |---|---|---|
 | X17 | reply_mentions | - |
+
+## 20261226T151910Z_all_genie.json
+- status: **complete**; suite `all`, agent `genie`, repeat 1, git `9cef703+dirty`, prompt `genie-prompt-v9`
+- frozen time 2026-12-24T13:00:00+05:30; chain/pinned: `gemini:gemini-3.5-flash-lite,groq:openai/gpt-oss-120b,gemini:gemini-3.1-flash-lite-preview,groq:qwen/qwen3.8-27b,groq:openai/gpt-oss-20b,gemini:gemini-3.1-flash-lite,openrouter:nvidia/nemotron-3.5-super-vl:free`; seed None; dry-run False; db `local`
+
+- **Task success:** 6/6 = 100.0%
+- **By expect key:** `asks_clarifying_question` 5/5, `cart_untouched` 1/1, `confirm_before_order` 1/1, `final_cart` 1/1, `order_placed` 1/1, `reply_mentions` 1/1, `tool_called` 1/1
+- **Constraint violations:** 0 in 0 intents 
+- **Gate blocks (code caught the model):** 0; **search-budget notes:** 0
+- **Average per intent:** 2.5 LLM calls, 1.33 tool calls, 1.17 user turns
+- **Latency:** intent p50 5.2 s / p95 11.7 s; turn p50 5.2 s / p95 8.7 s
+- **Tokens:** 43,218 total; first-call prompt avg 2653
+- **Cost:** actual $0 (free tiers); list-price equivalent $0.0139 (0 tokens unpriced)
+- **Errors:** 0 intents; **fallbacks:** 0
+- **Model mix (answers):** {'gemini:gemini-3.5-flash-lite': 7}
 
