@@ -93,6 +93,10 @@ class Settings(BaseSettings):
 
     # Seeding: password for the 3 demo users (blank = skip them)
     demo_user_password: str = ""
+    # Public sandbox password for the demo accounts; shown on the landing and login pages.
+    # Must equal DEMO_USER_PASSWORD. Blank = the pages say "see the README" and hide the
+    # one-click login buttons.
+    public_demo_password: str = ""
 
     # Misc
     app_env: str = "development"

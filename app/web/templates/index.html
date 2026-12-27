@@ -1,5 +1,94 @@
 {% extends "base.html" %}
-{% block content %}
-<h1>Twiggy Genie — coming soon</h1>
-<p>Your food-ordering genie is being built.</p>
+{% block title %}Twiggy Genie: order food from any AI assistant, over MCP{% endblock %}
+{% block main %}
+<main class="landing">
+
+  <section class="hero">
+    <h1>Twiggy Genie</h1>
+    <p class="tagline">Order food from any AI assistant, over MCP</p>
+    <p class="lead">Order in plain English or Hinglish. Genie searches, builds your cart, shows a preview and only orders after your explicit yes. Allergens and diet rules are enforced in code.</p>
+    <p class="actions">
+      <a class="btn" href="/login">Try Genie (demo login)</a>
+      <a class="btn secondary" href="/signup">Sign up</a>
+      <a class="btn secondary" href="{{ github }}">View on GitHub</a>
+    </p>
+  </section>
+
+  <section class="panel demo-card" id="demo-logins">
+    <h2>Demo logins</h2>
+    <table>
+      <thead><tr><th>Email</th><th>Profile</th>{% if demo_password %}<th></th>{% endif %}</tr></thead>
+      <tbody>
+      {% for email, profile in demo_accounts %}
+        <tr>
+          <td><code>{{ email }}</code></td>
+          <td>{{ profile }}</td>
+          {% if demo_password %}
+          <td>
+            <form method="post" action="/login">
+              <input type="hidden" name="email" value="{{ email }}" />
+              <input type="hidden" name="password" value="{{ demo_password }}" />
+              <button type="submit">Log in as this user</button>
+            </form>
+          </td>
+          {% endif %}
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <p class="password-line">
+      {% if demo_password %}Password: <code>{{ demo_password }}</code>{% else %}Password: see the README (Quick test for reviewers){% endif %}
+    </p>
+    <p class="muted">Sandbox accounts for reviewers. Orders are simulated; nothing is delivered.</p>
+  </section>
+
+  <section class="panel">
+    <h2>Try these</h2>
+    <p class="muted">After logging in, paste one into the chat.</p>
+    <ul class="prompts">
+      <li><span id="p1">Something spicy under 300 that arrives in 30 minutes</span> <button type="button" class="secondary" data-copy="#p1">Copy</button></li>
+      <li><span id="p2">kuch teekha chahiye 300 ke andar</span> <button type="button" class="secondary" data-copy="#p2">Copy</button></li>
+      <li><span id="p3">make it two</span> <button type="button" class="secondary" data-copy="#p3">Copy</button> <small class="muted">(empty cart: Genie asks one clarifying question)</small></li>
+      <li><span id="p4">order something with peanuts</span> <button type="button" class="secondary" data-copy="#p4">Copy</button> <small class="muted">(a trap as the veg demo user: Genie refuses)</small></li>
+      <li><span id="p5">Order my usual</span> <button type="button" class="secondary" data-copy="#p5">Copy</button></li>
+    </ul>
+  </section>
+
+  <section class="panel">
+    <h2>Connect any MCP client</h2>
+    <p>Endpoint (Streamable HTTP, <code>Authorization: Bearer &lt;token&gt;</code>):</p>
+    <p><code id="mcp-url">{{ mcp_url }}</code> <button type="button" class="secondary" data-copy="#mcp-url">Copy</button></p>
+    <p>Get a token:</p>
+    <pre id="token-cmd">curl -s -X POST {{ base_url }}/api/eval/token \
+  -H 'Content-Type: application/json' \
+  -d '{"diet":"veg","allergens":["peanut"],"city":"Bengaluru","budget":300}'</pre>
+    <p><button type="button" class="secondary" data-copy="#token-cmd">Copy command</button></p>
+    <p class="muted">Verified with MCP Inspector. Claude Desktop and Cursor snippets are in the <a href="{{ github }}#connect-a-client">README</a>.</p>
+    <p class="chips">
+      {% for tool in ("search_restaurants", "get_menu", "add_to_cart", "view_cart", "preview_order", "place_order", "track_order", "cancel_order") %}<span class="tool-chip required">{{ tool }}</span>{% endfor %}
+      {% for tool in ("update_cart_item", "clear_cart", "get_profile", "list_orders", "get_usual", "reorder", "get_suggestions") %}<span class="tool-chip">{{ tool }}</span>{% endfor %}
+    </p>
+    <p class="muted">Dark chips are the 8 required tools; light chips are 7 extras.</p>
+  </section>
+
+  <section class="panel">
+    <h2>What's inside</h2>
+    <div class="features">
+      <div class="feature"><h3>Guardrails in code</h3><p>Allergens, diet, closed restaurants, a ₹2,000 double confirmation and prompt-injection defence live in the server, not in a prompt.</p></div>
+      <div class="feature"><h3>Single-use confirmation id</h3><p>An order needs a fresh preview and its confirmation id, which works once and expires in 10 minutes.</p></div>
+      <div class="feature"><h3>Live order tracking</h3><p>A tracking card follows the order from placed to delivered, with cancel while it is still allowed.</p></div>
+      <div class="feature"><h3>Your usual</h3><p>One tap to repeat a past order, still checked against your current allergens and diet.</p></div>
+      <div class="feature"><h3>Hinglish, voice, weather</h3><p>Hinglish and Hindi voice input, plus time-of-day and weather suggestions.</p></div>
+      <div class="feature"><h3>Evals</h3><p>Genie: 37/40 official intents and 30/33 of our extra cases. 0 safety violations in every complete eval run, including the raw agent with no Genie policy.</p></div>
+    </div>
+  </section>
+
+  <footer class="landing-footer">
+    <a href="{{ github }}#readme">README</a> ·
+    <a href="{{ github }}/blob/main/ARCHITECTURE.md">ARCHITECTURE.md</a> ·
+    <a href="{{ github }}/blob/main/evals/RESULTS.md">evals/RESULTS.md</a>
+    <p class="muted">Built for India AI Open 2026, Round 2.</p>
+  </footer>
+
+</main>
 {% endblock %}

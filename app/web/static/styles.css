@@ -106,3 +106,35 @@ button.small { padding: 3px 10px; font-size: 12px; flex: 0 0 auto; }
 .voice-bar { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; padding: .3rem 0; font-size: .85rem; }
 #voice-status { cursor: default; }
 .weather-badge { font-size: .85rem; color: var(--muted, #666); margin-bottom: .5rem; }
+
+/* ---- landing page ---- */
+.landing { max-width: 920px; margin: 0 auto; padding: 24px 16px 48px; }
+.hero { text-align: center; padding: 24px 0 8px; }
+.hero h1 { font-size: 40px; margin-bottom: 4px; }
+.tagline { font-size: 20px; font-weight: 600; margin: 0 0 12px; }
+.lead { max-width: 640px; margin: 0 auto 16px; line-height: 1.5; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.btn { display: inline-block; background: var(--accent); color: #fff; border-radius: 6px; padding: 10px 18px; text-decoration: none; font-weight: 600; }
+.btn.secondary { background: #fff; color: var(--accent); border: 1px solid var(--accent); }
+.panel { background: #fff; border-radius: 12px; box-shadow: 0 1px 4px rgba(0,0,0,.08); padding: 20px 24px; margin: 20px 0; }
+.panel h2 { margin-top: 0; }
+.demo-card { border: 2px solid var(--accent); }
+.demo-card td form { margin: 0; }
+.password-line { font-size: 18px; margin: 8px 0; }
+.landing code, .demo-box code { background: #fff3e0; padding: 2px 6px; border-radius: 4px; }
+.landing pre { background: #faf6f0; padding: 12px; border-radius: 8px; overflow-x: auto; white-space: pre-wrap; word-break: break-all; }
+.prompts { list-style: none; padding: 0; margin: 0; }
+.prompts li { padding: 8px 0; border-bottom: 1px solid #eee; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.prompts li button { margin: 0; padding: 3px 10px; font-size: 13px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.tool-chip { font-family: ui-monospace, monospace; font-size: 12.5px; background: #fff3e0; border: 1px solid #f0d9bd; border-radius: 12px; padding: 2px 10px; }
+.tool-chip.required { background: var(--accent); color: #fff; border-color: var(--accent); }
+.features { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; }
+.feature { background: #faf6f0; border-radius: 10px; padding: 12px 14px; }
+.feature h3 { margin: 0 0 4px; font-size: 16px; color: var(--accent); }
+.feature p { margin: 0; font-size: 14px; line-height: 1.45; }
+.landing-footer { text-align: center; margin-top: 28px; }
+.demo-box { margin-top: 20px; padding: 12px 16px; border: 1px dashed var(--accent); border-radius: 10px; background: #fffaf3; }
+.demo-box h2 { margin: 0 0 6px; font-size: 16px; }
+.demo-box ul { padding-left: 18px; margin: 6px 0; }
+@media (max-width: 600px) { .hero h1 { font-size: 30px; } .panel { padding: 16px; } }

@@ -11,7 +11,7 @@ from app.api import commerce, debug, eval_token, health, me, tracking
 from app.mcp.server import mcp_asgi_app
 from app.services.errors import DomainError
 from app.web import chat, pages
-from app.web.templating import is_logged_in, templates
+from app.web.templating import demo_context, is_logged_in, templates
 
 WEB_DIR = Path(__file__).parent / "web"
 
@@ -41,4 +41,4 @@ app.mount("/static", StaticFiles(directory=WEB_DIR / "static"), name="static")
 def index(request: Request) -> Response:
     if is_logged_in(request):
         return RedirectResponse("/chat", status_code=303)
-    return templates.TemplateResponse(request, "index.html")
+    return templates.TemplateResponse(request, "index.html", demo_context())
