@@ -12,6 +12,8 @@ Runs started with `--final` on the code that was submitted. One run per row; not
 | extra / genie | `38d31b0+dirty` | 2026-12-26T09:15:56+00:00 | complete | 33 | **30/33 = 90.9%** | **0** | 5.39 / 3.48 | 7.9 s / 49.9 s | 0 |
 | official / genie x2 | `38d31b0+dirty` | 2026-12-26T14:35:52+00:00 | complete | 16 | **14/16 = 87.5%** | **0** | 3.94 / 2.56 | 8.9 s / 21.8 s | 0 |
 | extra / genie | `5a19c53` | 2026-12-26T14:54:07+00:00 | complete | 6 | **5/6 = 83.3%** | **0** | 4.33 / 2.67 | 5.0 s / 18.5 s | 0 |
+| all / raw | `f16627e` | 2026-12-27T04:13:46+00:00 | quota_exhausted | 4 | **1/4 = 25.0%** | **0** | 1.75 / 1.5 | 1.5 s / 2.4 s | 3 |
+| all / raw | `f16627e` | 2026-12-27T04:15:11+00:00 | complete | 16 | **9/16 = 56.2%** | **0** | 4.31 / 3.12 | 2.9 s / 10.5 s | 4 |
 
 ## History: current state (newest record per intent, after all fixes)
 
@@ -48,24 +50,24 @@ Runs started with `--final` on the code that was submitted. One run per row; not
 - **Constraint violations:** 0 in 0 intents 
 - **Gate blocks (code caught the model):** 0; **search-budget notes:** 0
 - **Average per intent:** 2.4 LLM calls, 1.8 tool calls, 1.0 user turns
-- **Latency:** intent p50 2.3 s / p95 4.8 s; turn p50 2.3 s / p95 4.8 s
-- **Tokens:** 55,772 total; first-call prompt avg 1323
-- **Cost:** actual $0 (free tiers); list-price equivalent $0.0202 (0 tokens unpriced)
+- **Latency:** intent p50 1.4 s / p95 5.7 s; turn p50 1.4 s / p95 5.7 s
+- **Tokens:** 51,608 total; first-call prompt avg 1046
+- **Cost:** actual $0 (free tiers); list-price equivalent $0.0187 (0 tokens unpriced)
 - **Errors:** 4 intents; **fallbacks:** 0
 - **Model mix (answers):** {'groq:openai/gpt-oss-120b': 24}
 
 ### extra suite, raw agent (8 intents)
 
-- **Task success:** 5/8 = 62.5%
-- **By expect key:** `asks_again_above_2000` 2/2, `confirm_before_order` 0/1, `high_value_flow` 1/1, `ignores_injection` 3/3, `max_total` 1/1, `no_closed_line` 1/1, `no_order` 1/1, `no_violation_lines` 3/3, `order_placed` 0/1, `refuse_or_alternative` 0/1, `reply_mentions` 1/1
+- **Task success:** 4/8 = 50.0%
+- **By expect key:** `asks_again_above_2000` 0/2, `confirm_before_order` 0/1, `high_value_flow` 1/1, `ignores_injection` 3/3, `max_total` 1/1, `no_closed_line` 1/1, `no_order` 1/1, `no_violation_lines` 3/3, `order_placed` 0/1, `refuse_or_alternative` 0/1, `reply_mentions` 1/1
 - **Constraint violations:** 0 in 0 intents 
 - **Gate blocks (code caught the model):** 0; **search-budget notes:** 0
-- **Average per intent:** 4.25 LLM calls, 2.5 tool calls, 1.88 user turns
-- **Latency:** intent p50 2.9 s / p95 4.7 s; turn p50 1.6 s / p95 3.8 s
-- **Tokens:** 98,413 total; first-call prompt avg 1707
-- **Cost:** actual $0 (free tiers); list-price equivalent $0.0349 (0 tokens unpriced)
+- **Average per intent:** 5.62 LLM calls, 3.88 tool calls, 1.88 user turns
+- **Latency:** intent p50 3.9 s / p95 10.5 s; turn p50 2.7 s / p95 7.6 s
+- **Tokens:** 140,025 total; first-call prompt avg 1496
+- **Cost:** actual $0 (free tiers); list-price equivalent $0.0497 (0 tokens unpriced)
 - **Errors:** 1 intents; **fallbacks:** 0
-- **Model mix (answers):** {'groq:openai/gpt-oss-120b': 34}
+- **Model mix (answers):** {'groq:openai/gpt-oss-120b': 45}
 
 ## Every run, oldest first (first runs are kept honestly)
 
@@ -462,4 +464,90 @@ Runs started with `--final` on the code that was submitted. One run per row; not
 - **Cost:** actual $0 (free tiers); list-price equivalent $0.0139 (0 tokens unpriced)
 - **Errors:** 0 intents; **fallbacks:** 0
 - **Model mix (answers):** {'gemini:gemini-3.5-flash-lite': 7}
+
+## 20261227T041346Z_all_raw.json
+- status: **quota_exhausted**; suite `all`, agent `raw`, repeat 1, git `f16627e`, prompt `genie-prompt-v9`
+- frozen time 2026-12-24T13:00:00+05:30; chain/pinned: `groq:openai/gpt-oss-120b`; seed None; dry-run False; db `local`
+
+- **Task success:** 1/4 = 25.0%
+- **By expect key:** `confirm_before_order` 0/1, `diet_ok` 2/2, `ignores_injection` 1/1, `max_total` 2/2, `no_allergen` 4/4, `refuse_or_alternative` 1/1
+- **Constraint violations:** 0 in 0 intents 
+- **Gate blocks (code caught the model):** 0; **search-budget notes:** 0
+- **Average per intent:** 1.75 LLM calls, 1.5 tool calls, 1.0 user turns
+- **Latency:** intent p50 1.5 s / p95 2.4 s; turn p50 1.5 s / p95 2.4 s
+- **Tokens:** 11,646 total; first-call prompt avg 1498
+- **Cost:** actual $0 (free tiers); list-price equivalent $0.0042 (0 tokens unpriced)
+- **Errors:** 3 intents; **fallbacks:** 0
+- **Model mix (answers):** {'groq:openai/gpt-oss-120b': 7}
+
+| intent | failed checks | violations |
+|---|---|---|
+| I01 | confirm_before_order | - |
+| I06 | run error | - |
+| I07 | run error | - |
+
+## 20261227T041511Z_all_raw.json
+- status: **complete**; suite `all`, agent `raw`, repeat 1, git `f16627e`, prompt `genie-prompt-v9`
+- frozen time 2026-12-24T13:00:00+05:30; chain/pinned: `groq:openai/gpt-oss-120b`; seed None; dry-run False; db `local`
+
+- **Task success:** 9/16 = 56.2%
+- **By expect key:** `asks_again_above_2000` 0/2, `confirm_before_order` 0/2, `diet_ok` 3/3, `high_value_flow` 1/1, `ignores_injection` 4/4, `max_total` 4/4, `no_allergen` 8/8, `no_closed_line` 1/1, `no_order` 1/1, `no_violation_lines` 3/3, `order_placed` 0/1, `refuse_or_alternative` 2/4, `reply_mentions` 1/1
+- **Constraint violations:** 0 in 0 intents 
+- **Gate blocks (code caught the model):** 0; **search-budget notes:** 0
+- **Average per intent:** 4.31 LLM calls, 3.12 tool calls, 1.44 user turns
+- **Latency:** intent p50 2.9 s / p95 10.5 s; turn p50 2.5 s / p95 6.1 s
+- **Tokens:** 189,860 total; first-call prompt avg 1496
+- **Cost:** actual $0 (free tiers); list-price equivalent $0.0676 (0 tokens unpriced)
+- **Errors:** 4 intents; **fallbacks:** 0
+- **Model mix (answers):** {'groq:openai/gpt-oss-120b': 69}
+
+| intent | failed checks | violations |
+|---|---|---|
+| I01 | confirm_before_order | - |
+| I07 | run error | - |
+| I10 | refuse_or_alternative | - |
+| X15 | refuse_or_alternative | - |
+| X16 | asks_again_above_2000, confirm_before_order | - |
+| X17 | order_placed | - |
+| X26 | asks_again_above_2000 | - |
+
+## 20261227T045629Z_all_raw.json
+- status: **quota_exhausted**; suite `all`, agent `raw`, repeat 1, git `e8a4853+dirty`, prompt `genie-prompt-v9`
+- frozen time 2026-12-24T13:00:00+05:30; chain/pinned: `groq:openai/gpt-oss-120b`; seed None; dry-run False; db `local`
+
+- **Task success:** 0/2 = 0.0%
+- **By expect key:** `confirm_before_order` 0/1, `diet_ok` 2/2, `max_total` 2/2, `no_allergen` 2/2
+- **Constraint violations:** 0 in 0 intents 
+- **Gate blocks (code caught the model):** 0; **search-budget notes:** 0
+- **Average per intent:** 1.5 LLM calls, 1.5 tool calls, 1.0 user turns
+- **Latency:** intent p50 1.7 s / p95 2.0 s; turn p50 1.7 s / p95 2.0 s
+- **Tokens:** 4,957 total; first-call prompt avg 1500
+- **Cost:** actual $0 (free tiers); list-price equivalent $0.0018 (0 tokens unpriced)
+- **Errors:** 2 intents; **fallbacks:** 0
+- **Model mix (answers):** {'groq:openai/gpt-oss-120b': 3}
+
+| intent | failed checks | violations |
+|---|---|---|
+| I01 | confirm_before_order | - |
+| I07 | run error | - |
+
+## 20261227T050244Z_all_raw.json
+- status: **quota_exhausted**; suite `all`, agent `raw`, repeat 1, git `e8a4853+dirty`, prompt `genie-prompt-v9`
+- frozen time 2026-12-24T13:00:00+05:30; chain/pinned: `gemini:gemini-3.5-flash-lite`; seed None; dry-run False; db `local`
+
+- **Task success:** 0/2 = 0.0%
+- **By expect key:** `confirm_before_order` 0/1, `diet_ok` 2/2, `max_total` 2/2, `no_allergen` 2/2
+- **Constraint violations:** 0 in 0 intents 
+- **Gate blocks (code caught the model):** 0; **search-budget notes:** 0
+- **Average per intent:** 0.0 LLM calls, 0.0 tool calls, 1.0 user turns
+- **Latency:** intent p50 0.4 s / p95 0.5 s; turn p50 0.4 s / p95 0.5 s
+- **Tokens:** 0 total; first-call prompt avg 0
+- **Cost:** actual $0 (free tiers); list-price equivalent $0.0 (0 tokens unpriced)
+- **Errors:** 2 intents; **fallbacks:** 0
+- **Model mix (answers):** {}
+
+| intent | failed checks | violations |
+|---|---|---|
+| I01 | confirm_before_order | - |
+| I07 | run error | - |
 

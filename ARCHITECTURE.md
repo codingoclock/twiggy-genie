@@ -251,7 +251,7 @@ Order STATUS is not stored: it is a pure function of `placed_at`, the ETA and `S
 **What the server alone guarantees** (for ANY client, including a raw LLM with no Genie): no allergen or diet violation in a cart, no closed restaurant, no order without a valid id, no order above Rs 2,000 without the echoed total after an acknowledgement request.
 **What it does NOT guarantee:** that the human really said yes. A raw agent can read the server's `next_step` and repeat the total itself after a fresh preview. That is audited (`high_value_fast_ack`) but not blocked. **What Genie adds:** the "plain yes in a later message" rule and two human yeses above Rs 2,000, counted in code (`app/agent/policy.py::check_place_order`).
 
-The evals measure exactly this split (see `evals/RESULTS.md`): the Genie agent and a raw external-client agent are both run on the trap intents, and the headline number is **constraint violations**, not task success.
+The evals measure exactly this split (see `evals/RESULTS.md`): the Genie agent and a raw external-client agent are both run on the trap intents, and the headline number is **constraint violations**, not task success. Final raw run: 9/16 task success (9/14 = 64.3% excluding the 2 intents Groq rejected before the agent could act; 4 of the 7 misses are provider errors or the step limit), **0 violations** in every raw run, including 11/16 in L6: the server rules hold with no Genie policy.
 
 ## 6. Trade-offs and decisions
 

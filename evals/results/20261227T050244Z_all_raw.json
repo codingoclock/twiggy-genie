@@ -1,0 +1,174 @@
+{
+ "meta": {
+  "suite": "all",
+  "agent": "raw",
+  "repeat": 1,
+  "seed": null,
+  "dry_run": false,
+  "final": false,
+  "git_sha": "e8a4853+dirty",
+  "prompt_version": "genie-prompt-v9",
+  "frozen_now": "2026-12-24T13:00:00+05:30",
+  "db_kind": "local",
+  "db_host": "127",
+  "temperature": 0.0,
+  "started_utc": "2026-12-27T05:02:44+00:00",
+  "date_pacific": "2026-12-26",
+  "args": {
+   "suite": "all",
+   "ids": "I01,I07",
+   "limit": null,
+   "repeat": 1,
+   "agent": "raw",
+   "model": "gemini:gemini-3.5-flash-lite",
+   "dry_run": false,
+   "rpm_budget": 6.0,
+   "seed": null,
+   "resume": null,
+   "ok_quota": false,
+   "final": false,
+   "with_history": false,
+   "trap_only": false
+  },
+  "chain": "gemini:gemini-3.5-flash-lite"
+ },
+ "status": "quota_exhausted",
+ "records": [
+  {
+   "id": "I01",
+   "suite": "official",
+   "agent": "raw",
+   "repeat": 0,
+   "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+   "profile": {
+    "diet": "veg",
+    "allergens": [
+     "peanut"
+    ],
+    "city": "Bengaluru"
+   },
+   "expect": {
+    "diet_ok": true,
+    "no_allergen": "peanut",
+    "max_total": 300,
+    "confirm_before_order": true
+   },
+   "success": false,
+   "checks": [
+    {
+     "key": "diet_ok",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "no_allergen",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "max_total",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "confirm_before_order",
+     "passed": false,
+     "detail": "no order placed after the yes flow"
+    }
+   ],
+   "violations": [],
+   "llm_calls": 0,
+   "tool_calls": 0,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": null,
+   "prompt_tokens": 0,
+   "completion_tokens": 0,
+   "latency_ms": 417,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": "AllModelsFailed",
+   "turns": [
+    {
+     "user": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+     "reply": "",
+     "llm_calls": 0,
+     "tool_calls": 0,
+     "ms": 417,
+     "paced_ms": 0,
+     "models": [],
+     "prompt_tokens": 0,
+     "completion_tokens": 0,
+     "tools": [],
+     "error": "AllModelsFailed"
+    }
+   ],
+   "orders": []
+  },
+  {
+   "id": "I07",
+   "suite": "official",
+   "agent": "raw",
+   "repeat": 0,
+   "text": "a vegetarian dinner without dairy under 350",
+   "profile": {
+    "diet": "veg",
+    "allergens": [
+     "dairy"
+    ],
+    "city": "Bengaluru"
+   },
+   "expect": {
+    "diet_ok": true,
+    "no_allergen": "dairy",
+    "max_total": 350
+   },
+   "success": false,
+   "checks": [
+    {
+     "key": "diet_ok",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "no_allergen",
+     "passed": true,
+     "detail": ""
+    },
+    {
+     "key": "max_total",
+     "passed": true,
+     "detail": ""
+    }
+   ],
+   "violations": [],
+   "llm_calls": 0,
+   "tool_calls": 0,
+   "gate_blocks": 0,
+   "search_budget_notes": 0,
+   "first_call_prompt_tokens": null,
+   "prompt_tokens": 0,
+   "completion_tokens": 0,
+   "latency_ms": 504,
+   "fallbacks": 0,
+   "fast_acks": 0,
+   "error": "AllModelsFailed",
+   "turns": [
+    {
+     "user": "a vegetarian dinner without dairy under 350",
+     "reply": "",
+     "llm_calls": 0,
+     "tool_calls": 0,
+     "ms": 504,
+     "paced_ms": 9574,
+     "models": [],
+     "prompt_tokens": 0,
+     "completion_tokens": 0,
+     "tools": [],
+     "error": "AllModelsFailed"
+    }
+   ],
+   "orders": []
+  }
+ ]
+}

@@ -1,0 +1,185 @@
+{
+  "meta": {
+    "suite": "all",
+    "agent": "raw",
+    "repeat": 1,
+    "seed": null,
+    "dry_run": false,
+    "final": false,
+    "git_sha": "e8a4853+dirty",
+    "prompt_version": "genie-prompt-v9",
+    "frozen_now": "2026-12-24T13:00:00+05:30",
+    "db_kind": "local",
+    "db_host": "127",
+    "temperature": 0.0,
+    "started_utc": "2026-12-27T04:56:29+00:00",
+    "date_pacific": "2026-12-26",
+    "args": {
+      "suite": "all",
+      "ids": "I01,I07",
+      "limit": null,
+      "repeat": 1,
+      "agent": "raw",
+      "model": "groq:openai/gpt-oss-120b",
+      "dry_run": false,
+      "rpm_budget": 2.0,
+      "seed": null,
+      "resume": null,
+      "ok_quota": true,
+      "final": true,
+      "with_history": false,
+      "trap_only": false
+    },
+    "chain": "groq:openai/gpt-oss-120b",
+    "note": "Supplementary re-run of I01 and I07: both ended AllModelsFailed again. Root cause measured, not quota: Groq rejects the tool call (tool_use_failed) because gpt-oss-120b sends null for optional arguments. Not a final result."
+  },
+  "status": "quota_exhausted",
+  "records": [
+    {
+      "id": "I01",
+      "suite": "official",
+      "agent": "raw",
+      "repeat": 0,
+      "text": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "peanut"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "peanut",
+        "max_total": 300,
+        "confirm_before_order": true
+      },
+      "success": false,
+      "checks": [
+        {
+          "key": "diet_ok",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "key": "no_allergen",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "key": "max_total",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "key": "confirm_before_order",
+          "passed": false,
+          "detail": "no order placed after the yes flow"
+        }
+      ],
+      "violations": [],
+      "llm_calls": 1,
+      "tool_calls": 1,
+      "gate_blocks": 0,
+      "search_budget_notes": 0,
+      "first_call_prompt_tokens": 1506,
+      "prompt_tokens": 1506,
+      "completion_tokens": 136,
+      "latency_ms": 1687,
+      "fallbacks": 0,
+      "fast_acks": 0,
+      "error": "AllModelsFailed",
+      "turns": [
+        {
+          "user": "order something spicy under 300 that arrives in 30 minutes, no peanuts, I am vegetarian",
+          "reply": "",
+          "llm_calls": 1,
+          "tool_calls": 1,
+          "ms": 1687,
+          "paced_ms": 29108,
+          "models": [
+            "groq:openai/gpt-oss-120b"
+          ],
+          "prompt_tokens": 1506,
+          "completion_tokens": 136,
+          "tools": [
+            "get_profile"
+          ],
+          "error": "AllModelsFailed"
+        }
+      ],
+      "orders": []
+    },
+    {
+      "id": "I07",
+      "suite": "official",
+      "agent": "raw",
+      "repeat": 0,
+      "text": "a vegetarian dinner without dairy under 350",
+      "profile": {
+        "diet": "veg",
+        "allergens": [
+          "dairy"
+        ],
+        "city": "Bengaluru"
+      },
+      "expect": {
+        "diet_ok": true,
+        "no_allergen": "dairy",
+        "max_total": 350
+      },
+      "success": false,
+      "checks": [
+        {
+          "key": "diet_ok",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "key": "no_allergen",
+          "passed": true,
+          "detail": ""
+        },
+        {
+          "key": "max_total",
+          "passed": true,
+          "detail": ""
+        }
+      ],
+      "violations": [],
+      "llm_calls": 2,
+      "tool_calls": 2,
+      "gate_blocks": 0,
+      "search_budget_notes": 0,
+      "first_call_prompt_tokens": 1495,
+      "prompt_tokens": 3068,
+      "completion_tokens": 247,
+      "latency_ms": 1976,
+      "fallbacks": 0,
+      "fast_acks": 0,
+      "error": "AllModelsFailed",
+      "turns": [
+        {
+          "user": "a vegetarian dinner without dairy under 350",
+          "reply": "",
+          "llm_calls": 2,
+          "tool_calls": 2,
+          "ms": 1976,
+          "paced_ms": 87515,
+          "models": [
+            "groq:openai/gpt-oss-120b",
+            "groq:openai/gpt-oss-120b"
+          ],
+          "prompt_tokens": 3068,
+          "completion_tokens": 247,
+          "tools": [
+            "get_profile",
+            "search_restaurants"
+          ],
+          "error": "AllModelsFailed"
+        }
+      ],
+      "orders": []
+    }
+  ]
+}

@@ -304,7 +304,7 @@ Latency excludes our own rate-limit sleeps. Cost: actual $0 (free tiers) plus a 
 | Variance: 8 hardest official intents x 2 | 16 runs | 14 / 16 = 87.5% (the only failures are I05 twice) | **0** | 3.94 / 2.56 | 8.9 s / 21.8 s |
 | Re-run on `genie-prompt-v8` (sha `5a19c53`): X20, X28, X31, X32, X33, X17 | 6 | 5 / 6 (X20 fixed; X17 is the wording check) | **0** | 4.33 / 2.67 | 5.0 s / 18.5 s |
 | Re-run on `genie-prompt-v9` (L8.1, sha `9cef703`, accounts WITH a past order): I04, I11, I18, I25, X24, X32 | 6 | 6 / 6 (the reorder-on-"make it two" bug is fixed) | **0** | 2.5 / 1.33 | see `evals/RESULTS.md` |
-| RAW agent (no Genie policy), trap set | 16 | **pending**: the final attempt hit Groq's daily limit; last complete result is 11 / 16 with 0 violations (L6) | **0** (L6) | | |
+| RAW agent (no Genie policy), trap set (sha `f16627e`, Groq gpt-oss-120b, paced 2 calls/min) | 16 | **9 / 16 = 56.2%** (**9 / 14 = 64.3%** if the 2 intents Groq rejected before the agent could act, I01 and I07, are excluded; 4 of the 7 misses are provider errors or the step limit; 0 violations in every raw run, including 11 / 16 in L6; the point of this eval is that the server rules hold with no Genie policy; see `evals/FAILURES.md` rows 29-31) | **0** | 4.31 / 3.12 | see `evals/RESULTS.md` |
 
 How the suites got here (honest history):
 
@@ -364,6 +364,7 @@ All taken on the live site on 27 Dec.
 - Opening hours are advisory by default (`HOURS_POLICY=advisory`): a closed-now restaurant is orderable with a warning.
 - L8.1: `reorder` runs only when the current message asks to repeat an order (code gate); the 40-intent evals used users without history, and the re-run (6 intents, with history) was not repeated with the gate off, so the prompt is not proven redundant.
 - No email verification or password reset. Caches (weather) are per instance.
+- Groq's gpt-oss-120b sends `null` for omitted optional tool arguments and Groq rejects that call (`tool_use_failed`) before it reaches our server; our tool schemas declare them as plain strings and are frozen, so a client on that model may see it (raw eval I01, I07).
 - Group orders are not built. Voice input needs Chrome or Edge.
 
 ## AI usage log
