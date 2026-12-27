@@ -14,6 +14,8 @@ elsewhere (guardrails) and are never touched by this module.
 import re
 from dataclasses import dataclass, field
 
+from app.services.devanagari import to_latin
+
 # Words that say nothing about WHICH dish. Dropped from the text filter.
 FILLER = frozenset(
     {
@@ -86,7 +88,7 @@ def parse_text(raw: str | None, keep_name_numbers: bool = False) -> ParsedText:
     out = ParsedText()
     if not raw:
         return out
-    text = raw.lower()
+    text = to_latin(raw).lower()  # Hindi voice input arrives in Devanagari
     text = NON_VEG.sub(" ", text)  # never read "non veg" as "veg"
     if VERY_SPICY.search(text):
         out.spice_min = 4

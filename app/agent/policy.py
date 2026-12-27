@@ -38,6 +38,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from app.services.devanagari import to_latin
+
 IDLE = "idle"
 AWAITING = "awaiting_confirmation"
 SECOND = "awaiting_second_confirmation"
@@ -83,7 +85,7 @@ REORDER_PATTERNS = tuple(
 
 def is_reorder_request(text: str) -> bool:
     """Did the user ask to repeat a past order (or "my usual")? Pure, so it is unit-tested."""
-    lowered = " ".join(text.lower().split())
+    lowered = " ".join(to_latin(text).lower().split())
     return any(p.search(lowered) for p in REORDER_PATTERNS)
 
 
@@ -117,7 +119,7 @@ MAX_WORDS = 8
 
 def is_explicit_yes(text: str) -> bool:
     """True only for a plain affirmative (English or Hinglish) with nothing else in it."""
-    lowered = text.lower().strip()
+    lowered = to_latin(text).lower().strip()
     if "?" in lowered:  # "yes?" or "is it spicy?" is a question, not a confirmation
         return False
     words = WORDS.findall(lowered)
@@ -254,7 +256,7 @@ def stated_budget(text: str) -> int | None:
     remembers the number and fills in `max_total` itself when add_to_cart / preview_order
     arrive without one, so "under 500" really caps the cart however the model behaves.
     """
-    lowered = text.lower().replace(",", "")
+    lowered = to_latin(text).lower().replace(",", "")
     match = (
         BUDGET_WORDS.search(lowered)
         or BUDGET_SUFFIX.search(lowered)
@@ -287,7 +289,7 @@ def stated_allergens(text: str) -> list[str]:
     """
     from app.services.allergens import normalize_allergens
 
-    lowered = text.lower()
+    lowered = to_latin(text).lower()
     candidates: list[str] = []
     for match in ALLERGY_AFTER.finditer(lowered):
         words = re.findall(r"[a-z_]+", match.group(1))

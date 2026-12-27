@@ -6,6 +6,8 @@ Anything we don't recognise is returned separately, never silently dropped,
 because dropping an allergen the user told us about is a safety bug.
 """
 
+from app.services.devanagari import to_latin
+
 CANONICAL = frozenset({"dairy", "gluten", "soy", "peanut", "tree_nut", "egg", "shellfish"})
 
 _SYNONYMS: dict[str, list[str]] = {
@@ -77,7 +79,7 @@ _SYNONYMS: dict[str, list[str]] = {
 
 def _clean(word: str) -> str:
     """Lowercase, trim, and turn '_' / '-' into spaces so 'tree_nut' == 'tree nut'."""
-    return " ".join(word.lower().replace("_", " ").replace("-", " ").split())
+    return " ".join(to_latin(word).lower().replace("_", " ").replace("-", " ").split())
 
 
 def normalize_allergens(values: list[str]) -> tuple[list[str], list[str]]:
