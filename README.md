@@ -54,7 +54,7 @@ Without the token, `POST /mcp` answers 401. Live check without any LLM:
 | G3 | Live order tracking and cancel | done | `app/api/tracking.py`, `app/services/simulator.py` | tests; verified live on 27 Dec |
 | Bonus | Hinglish | done (verified live on 27 Dec) | `app/agent/policy.py`, `app/services/query_terms.py` | `tests/test_hinglish.py`, evals X28-X31 |
 | Bonus | Time and weather suggestions | done (verified live on 27 Dec) | `app/services/suggestions.py` | `tests/test_suggestions.py`, evals X32-X33 |
-| Bonus | Voice (browser speech) | done (verified live on 27 Dec) | `app/web/static/voice.js` | Node tests for the helpers; verified live on 27 Dec |
+| Bonus | Voice (browser speech) | done (verified live on 27 Dec) | `app/web/static/voice.js` | Node tests for the helpers and a fake-microphone test of the recogniser; verified live on 27 Dec |
 | Bonus | Group orders | **not built** (future work) | design in [ARCHITECTURE.md](ARCHITECTURE.md) | n/a |
 
 ## Setup
@@ -348,6 +348,9 @@ All taken on the live site on 27 Dec.
 ![Suggestion chip and weather](docs/suggestion-chip-weather.png)
 *The time-and-weather suggestion chip and weather badge.*
 
+![Voice input](docs/voice-mic.png)
+*Voice input: the mic button fills the message box with the spoken text (English or Hindi), which can be edited before it is sent.*
+
 ![MCP Inspector](docs/mcp-inspector.png)
 *MCP Inspector connected to `/mcp`: 15 tools listed and a `search_restaurants` result.*
 
@@ -372,5 +375,5 @@ All taken on the live site on 27 Dec.
 - 2026-12-24 (L4): Claude Code built the Genie agent (OpenAI-compatible model fallback chain with hard timeouts, in-process MCP client, a code-level confirmation gate, the SSE endpoint and chat UI), the search-text normalizer and the scripted-model tests; I reviewed the policy and gate logic and verified streaming and tool calls against the real models.
 - 2026-12-24 (L5): Claude Code fixed the search loop (`best_matches`, search budget), added an app-wide frozen clock, built the eval harness (checks, simulated user, raw external-client agent, 23 edge cases) and fixed what the evals found (request-stated allergens, first-yes counting, false "placed" claims, Gemini unsigned tool calls, restaurant numbers in search); I reviewed each fix and the failure analysis in `evals/FAILURES.md`.
 - 2026-12-25 (L6): Claude Code hardened the server-side high-value rule (echoed total, cancelled id, fresh preview, fast-ack audit), added `get_usual`/`reorder` with the chat chip and recent orders, and built the live order-tracking stream and card; I reviewed the rule design and the tests and verified the flows live.
-- 2026-12-26 (L7): Claude Code built the bonus features: Hinglish understanding in the server code (allergen words, budgets, taste and yes/no phrases) plus Hinglish chips, time-of-day and weather suggestions (`get_suggestions`, chip and badge), and browser-native voice input and replies, with tests and six new eval cases; I reviewed the design and the safety reasoning; verified live on 27 Dec (usual, tracking and cancel, Hinglish, suggestion chip and weather badge, voice).
+- 2026-12-26 (L7): Claude Code built the bonus features: Hinglish understanding in the server code (allergen words, budgets, taste and yes/no phrases) plus Hinglish chips, time-of-day and weather suggestions (`get_suggestions`, chip and badge), and browser-native voice input and replies, with tests and six new eval cases; I reviewed the design and the safety reasoning; verified live on 27 Dec (usual, tracking and cancel, Hinglish, suggestion chip and weather badge, voice input in English and Hindi).
 - 2026-12-26 (L8): Claude Code froze the contract with a test, trimmed Genie's prompt for headroom, wrote ARCHITECTURE.md (diagrams, data model, trade-offs, checked by a test), the reviewer-facing README, an env-example sync test, a secrets scan of the full history, and ran the final evals; I reviewed the failure analysis and the numbers; verified live on 27 Dec (chat UI, order and tracking, cancel, peanut trap, high-value ask, MCP Inspector); the final raw trap eval run is still pending.
