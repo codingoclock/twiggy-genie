@@ -21,7 +21,7 @@
   // after 1-2 words, so we listen continuously and decide the end of the sentence ourselves.
   const SILENCE_MS = 2000;
   const FIRST_WORD_MS = 6000; // patience before the first word after tapping the mic
-  const MAX_RESTARTS = 20; // safety net: sessions that end with no words in a row
+  const MAX_RESTARTS = 5; // safety net: sessions that end with no words in a row
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const canSpeak = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
 
@@ -30,6 +30,13 @@
   function save(key, value) { try { window.localStorage.setItem(key, value); } catch (e) { /* ignore */ } }
 
   function say(text) { status.textContent = text; }
+
+  // Timeline of what the browser's recogniser does, for diagnosing mic problems:
+  // open DevTools > Console and look for "[voice]" lines.
+  const t0 = Date.now();
+  function trace(event, detail) {
+    try { console.info("[voice] +" + (Date.now() - t0) + "ms " + event + (detail ? " " + detail : "")); } catch (e) { /* ignore */ }
+  }
 
   langSel.value = helpers.safeLang(load("genie.voice.lang"));
   langSel.addEventListener("change", () => save("genie.voice.lang", langSel.value));
@@ -42,16 +49,27 @@
     bar.title = "Voice input works in Chrome/Edge";
     say("Voice input works in Chrome/Edge");
   } else {
-    let rec = null;
-    let timer = null;
+    // ONE recogniser object for the whole page, created once (the same pattern as Google's own
+    // Web Speech demo). Earlier versions made a new object per tap/restart; a second tap while
+    // the microphone was still starting then created a SECOND recogniser, and the first one's
+    // late `end` event restarted yet another: they fought over the microphone and cut each
+    // other off. With one object and the explicit state below that cannot happen.
+    //   idle      nothing running
+    //   starting  start() called, microphone not live yet (taps are ignored)
+    //   listening microphone is live
+    const rec = new Recognition();
+    rec.interimResults = true;
+    rec.continuous = true;
+    let state = "idle";
+    let wanted = false; // true from the mic tap until the user is done (tap, silence or send)
+    let timer = null; // auto-send countdown
     let silenceTimer = null;
-    let listening = false;
-    let wanted = false; // true from the mic tap until WE decide the sentence is finished
-    let base = ""; // text kept from earlier recogniser sessions of the same tap
+    let base = ""; // text kept from earlier sessions of the same tap
     let heard = ""; // base + what the current session has heard
     let restarts = 0;
 
     const stopCountdown = () => { if (timer) { clearTimeout(timer); timer = null; } };
+    const clearSilenceTimer = () => { if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; } };
 
     function startCountdown() {
       stopCountdown();
@@ -67,15 +85,11 @@
     input.addEventListener("input", () => { if (timer) { stopCountdown(); say(""); } });
     status.addEventListener("click", () => { if (timer) { stopCountdown(); say("Edit, then press Send"); input.focus(); } });
 
-    function clearSilenceTimer() {
-      if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
-    }
-
     // The user is done (tap, silence or send): no more restarts, end the current session.
     function stopListening() {
       wanted = false;
       clearSilenceTimer();
-      if (rec && listening) rec.stop();
+      if (state !== "idle") { try { rec.stop(); } catch (e) { /* already stopped */ } }
     }
 
     // Every heard word restarts this timer; only real silence ends the recording.
@@ -85,79 +99,91 @@
       silenceTimer = setTimeout(stopListening, ms);
     }
 
-    function finish() {
+    function openSession() {
+      state = "starting";
+      say("Starting microphone…");
+      try { rec.start(); } catch (e) { state = "idle"; wanted = false; say("Voice input could not start. Try again."); }
+    }
+
+    rec.onstart = () => {
+      trace("start", "session " + (restarts + 1));
+      micBtn.classList.add("listening");
+      micBtn.setAttribute("aria-pressed", "true");
+      armSilenceTimer(heard ? SILENCE_MS : FIRST_WORD_MS);
+      // If this browser never sends `audiostart`, do not stay "starting" (taps ignored) for long.
+      setTimeout(() => { if (state === "starting") state = "listening"; }, 2500);
+    };
+    // Chrome fires `start` BEFORE the microphone is really open, so words said right after the
+    // tap can be lost. Only `audiostart` means the mic is live: tell the user to speak then.
+    rec.onaudiostart = () => { trace("audiostart"); state = "listening"; say("Listening… speak now"); };
+    rec.onspeechstart = () => trace("speechstart");
+    rec.onspeechend = () => trace("speechend");
+    rec.onresult = (e) => {
+      // Rebuild this session's text from ALL its results each time: re-reading them all
+      // cannot duplicate or drop words.
+      let text = "";
+      for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript + " ";
+      state = "listening";
+      heard = (base + " " + text).trim();
+      trace("result", JSON.stringify(heard));
+      input.value = heard;
+      restarts = 0; // it is working: forgive earlier quick restarts
+      armSilenceTimer(SILENCE_MS);
+    };
+    rec.onerror = (e) => {
+      trace("error", e.error);
+      if (e.error === "aborted") return; // we (or a page change) stopped it: onend follows
+      const messages = {
+        "not-allowed": "Microphone is blocked. Allow it in the browser's site settings, or type instead.",
+        "service-not-allowed": "Microphone is blocked. Allow it in the browser's site settings, or type instead.",
+        "no-speech": "I didn't hear anything. Tap the mic and try again.",
+        "audio-capture": "No microphone found. You can type instead.",
+        "network": "Speech recognition needs an internet connection.",
+      };
+      say(messages[e.error] || "Voice input stopped. You can type instead.");
+      wanted = false; // a real error: never loop on it
+      heard = "";
+    };
+    rec.onend = () => {
+      state = "idle";
+      trace("end", wanted ? "(browser ended it, reopening)" : "(finished)");
+      if (wanted && restarts < MAX_RESTARTS) {
+        // Chrome ended the session by itself (not the user, not silence): keep the words so
+        // far and listen again, so a pause never cuts the sentence.
+        restarts += 1;
+        base = heard;
+        openSession();
+        return;
+      }
+      wanted = false;
+      clearSilenceTimer();
       micBtn.classList.remove("listening");
       micBtn.setAttribute("aria-pressed", "false");
       if (heard.trim()) {
         input.value = heard.trim();
         startCountdown();
-      } else if (status.textContent === "Listening…") say("");
-    }
-
-    // One recogniser session. Chrome may end a session by itself after a phrase even in
-    // continuous mode; while `wanted` is still true we simply open the next session and keep
-    // the text so far, so a pause never cuts the sentence.
-    function begin() {
-      rec = new Recognition();
-      rec.lang = langSel.value;
-      rec.interimResults = true;
-      rec.continuous = true;
-      rec.onstart = () => {
-        listening = true;
-        micBtn.classList.add("listening");
-        micBtn.setAttribute("aria-pressed", "true");
-        say("Listening…");
-        armSilenceTimer(heard ? SILENCE_MS : FIRST_WORD_MS);
-      };
-      rec.onresult = (e) => {
-        // Rebuild this session's text from ALL its results each time: re-reading them all
-        // cannot duplicate or drop words.
-        let text = "";
-        for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript + " ";
-        heard = (base + " " + text).trim();
-        input.value = heard;
-        restarts = 0; // it is working: forgive earlier quick restarts
-        armSilenceTimer(SILENCE_MS);
-      };
-      rec.onerror = (e) => {
-        const messages = {
-          "not-allowed": "Microphone is blocked. Allow it in the browser's site settings, or type instead.",
-          "service-not-allowed": "Microphone is blocked. Allow it in the browser's site settings, or type instead.",
-          "no-speech": "I didn't hear anything. Tap the mic and try again.",
-          "audio-capture": "No microphone found. You can type instead.",
-          "network": "Speech recognition needs an internet connection.",
-        };
-        if (e.error === "aborted") return;
-        say(messages[e.error] || "Voice input stopped. You can type instead.");
-        wanted = false; // a real error: never loop on it
-        heard = "";
-      };
-      rec.onend = () => {
-        listening = false;
-        if (wanted && restarts < MAX_RESTARTS) {
-          restarts += 1;
-          base = heard;
-          try { begin(); return; } catch (e) { /* fall through and finish */ }
-        }
-        wanted = false;
-        clearSilenceTimer();
-        finish();
-      };
-      try { rec.start(); } catch (e) { wanted = false; say("Voice input could not start. Try again."); }
-    }
+      } else if (/^(Listening|Starting)/.test(status.textContent)) say("");
+    };
 
     function start() {
-      window.speechSynthesis && window.speechSynthesis.cancel(); // never listen to ourselves
+      // Never listen to our own spoken reply.
+      if (window.speechSynthesis && window.speechSynthesis.speaking) window.speechSynthesis.cancel();
       stopCountdown();
       wanted = true;
       base = "";
       heard = "";
       restarts = 0;
-      begin();
+      rec.lang = langSel.value;
+      openSession();
     }
 
-    micBtn.addEventListener("click", () => (listening ? stopListening() : start()));
-    // Starting to type or sending by hand ends any listening/countdown.
+    micBtn.addEventListener("click", () => {
+      if (state === "idle") start();
+      else if (state === "listening") stopListening();
+      // state === "starting": the microphone is still opening; a second tap must not start
+      // a second recogniser, so it is ignored.
+    });
+    // Sending by hand ends any listening/countdown.
     form.addEventListener("submit", () => { stopCountdown(); stopListening(); });
   }
 
