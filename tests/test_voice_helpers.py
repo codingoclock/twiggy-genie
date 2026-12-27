@@ -36,3 +36,15 @@ def test_chat_page_loads_the_scripts_and_voice_controls() -> None:
         assert needle in html
     # helpers must load first: chat.js reads window.GenieHelpers at start-up
     assert html.index("helpers.js") < html.index("chat.js") < html.index("voice.js")
+
+
+@pytest.mark.skipif(
+    NODE is None, reason="Node is not installed; run tests/js/voice.test.js by hand"
+)
+def test_voice_keeps_listening_through_short_pauses() -> None:
+    """Regression: the mic used to stop after 1-2 words (continuous=false ends at a pause)."""
+    done = subprocess.run(
+        [str(NODE), "tests/js/voice.test.js"], capture_output=True, text=True, check=False
+    )
+    assert done.returncode == 0, done.stderr
+    assert "voice ok" in done.stdout

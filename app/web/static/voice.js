@@ -16,6 +16,10 @@
   if (!form || !input || !micBtn) return;
 
   const AUTO_SEND_MS = 1200;
+  // How long we wait after the LAST heard word before we stop listening. Chrome's own
+  // end-of-speech detection (continuous = false) cuts off at the first short pause, often
+  // after 1-2 words, so we listen continuously and decide the end of the sentence ourselves.
+  const SILENCE_MS = 2000;
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const canSpeak = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
 
@@ -38,6 +42,7 @@
   } else {
     let rec = null;
     let timer = null;
+    let silenceTimer = null;
     let listening = false;
 
     const stopCountdown = () => { if (timer) { clearTimeout(timer); timer = null; } };
@@ -57,7 +62,14 @@
     status.addEventListener("click", () => { if (timer) { stopCountdown(); say("Edit, then press Send"); input.focus(); } });
 
     function stopListening() {
+      if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
       if (rec && listening) rec.stop();
+    }
+
+    // Every heard word restarts this timer; only real silence ends the recording.
+    function armSilenceTimer() {
+      if (silenceTimer) clearTimeout(silenceTimer);
+      silenceTimer = setTimeout(stopListening, SILENCE_MS);
     }
 
     function start() {
@@ -66,16 +78,17 @@
       rec = new Recognition();
       rec.lang = langSel.value;
       rec.interimResults = true;
-      rec.continuous = false;
-      let finalText = "";
-      rec.onstart = () => { listening = true; micBtn.classList.add("listening"); micBtn.setAttribute("aria-pressed", "true"); say("Listening…"); };
+      rec.continuous = true;
+      let heard = ""; // everything heard in this recording, final and interim
+      rec.onstart = () => { listening = true; micBtn.classList.add("listening"); micBtn.setAttribute("aria-pressed", "true"); say("Listening…"); armSilenceTimer(); };
       rec.onresult = (e) => {
-        let interim = "";
-        for (let i = e.resultIndex; i < e.results.length; i++) {
-          const piece = e.results[i][0].transcript;
-          if (e.results[i].isFinal) finalText += piece; else interim += piece;
-        }
-        input.value = (finalText + interim).trim();
+        // Rebuild the whole text from ALL results each time: in continuous mode the browser
+        // keeps every phrase in e.results, and re-reading them all cannot duplicate words.
+        let text = "";
+        for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript + " ";
+        heard = text.trim();
+        input.value = heard;
+        armSilenceTimer();
       };
       rec.onerror = (e) => {
         const messages = {
@@ -86,14 +99,15 @@
           "network": "Speech recognition needs an internet connection.",
         };
         say(messages[e.error] || "Voice input stopped. You can type instead.");
-        finalText = "";
+        heard = "";
       };
       rec.onend = () => {
+        if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
         listening = false;
         micBtn.classList.remove("listening");
         micBtn.setAttribute("aria-pressed", "false");
-        if (finalText.trim()) {
-          input.value = finalText.trim();
+        if (heard.trim()) {
+          input.value = heard.trim();
           startCountdown();
         } else if (status.textContent === "Listening…") say("");
       };
