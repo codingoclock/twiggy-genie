@@ -30,7 +30,7 @@ from app.services.allergens import CANONICAL
 from app.services.cities import CITIES
 from app.services.profile import EMAIL_RE, parse_profile
 from app.services.tokens import create_token, list_tokens, revoke_token
-from app.web.templating import templates
+from app.web.templating import demo_context, templates
 
 router = APIRouter()
 Db = Annotated[Session, Depends(get_db)]
@@ -133,7 +133,7 @@ def signup(
 
 @router.get("/login", response_class=HTMLResponse)
 def login_form(request: Request) -> Response:
-    return templates.TemplateResponse(request, "login.html", {})
+    return templates.TemplateResponse(request, "login.html", demo_context())
 
 
 @router.post("/login", dependencies=[Depends(check_origin)])
@@ -153,7 +153,10 @@ def login(
         ok = False
     if not ok or user is None:
         return templates.TemplateResponse(
-            request, "login.html", {"error": LOGIN_ERROR, "email": email}, status_code=401
+            request,
+            "login.html",
+            {"error": LOGIN_ERROR, "email": email, **demo_context()},
+            status_code=401,
         )
     response = RedirectResponse("/chat", status_code=303)
     _set_session_cookie(response, user.id)
