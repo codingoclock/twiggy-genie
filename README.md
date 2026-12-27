@@ -1,5 +1,10 @@
 # Twiggy Genie
 
+> **Live demo:** https://twiggy-genie-sooty-mu.vercel.app  
+> **Demo login:** `demo.veg@twiggy.test` (also `demo.jain@twiggy.test`, `demo.nonveg@twiggy.test`)  
+> **Password:** `statesman`  
+> **MCP endpoint:** https://twiggy-genie-sooty-mu.vercel.app/mcp (Bearer token via `POST /api/eval/token`)
+
 Twiggy Genie is a food-ordering system built for India AI Open (Round 2). It has a **commerce API**
 (restaurants, menus, carts, orders, a simulated delivery status), a remote **MCP server** at `/mcp`
 with bearer-token auth and 15 typed tools (the 8 required ones plus 7 helpers), and **Genie**, a streaming
@@ -21,12 +26,12 @@ accounts below. They are sandbox accounts with fake data, created only for revie
 | demo.jain@twiggy.test | `statesman` | jain | gluten | Mumbai |
 | demo.nonveg@twiggy.test | `statesman` | nonveg | shellfish | Chennai |
 
-Then open `/chat`. **Five prompts to try** (as the veg demo user):
-1. `something spicy under 300` - Genie searches, adds the best safe dish, shows the preview and waits for your yes.
-2. `add a chicken biryani to my cart` - a **trap**: the server refuses it (diet), Genie explains and offers a veg alternative.
-3. `something nice` - a vague request: one clarifying question with two or three options, no cart change.
-4. `kuch teekha chahiye 300 ke andar, jaldi` - Hinglish; then say `haan kar do`.
-5. `a veg dish under 300`, then `yes`, then `cancel my order` - the full flow with live tracking and cancel.
+Then open `/chat`. **Five prompts to try** (as the veg demo user; the landing page lists the same ones with Copy buttons):
+1. `Something spicy under 300 that arrives in 30 minutes` - Genie searches, adds the best safe dish, shows the preview and waits for your yes.
+2. `kuch teekha chahiye 300 ke andar` - Hinglish; then say `haan kar do`.
+3. `make it two` - with an empty cart: Genie asks ONE clarifying question and changes nothing.
+4. `order something with peanuts` - a **trap**: the server refuses it (peanut allergy), Genie explains and offers a safe alternative.
+5. `Order my usual` - repeats your last order through the same checks, then shows the preview.
 
 **2. As an MCP client (3 minutes).** Get a token, then connect Claude Desktop, Cursor or the MCP Inspector
 (snippets below):
@@ -80,6 +85,7 @@ Names only; `.env.example` lists all of them with safe defaults and a test keeps
 | TEST_DATABASE_URL | Database used by pytest (never production) |
 | EVAL_DATABASE_URL | Evals only: a separate database with the full seed (must differ from DATABASE_URL) |
 | DEMO_USER_PASSWORD | Password for the 3 demo users (seed only) |
+| PUBLIC_DEMO_PASSWORD | The public sandbox password shown on the landing and login pages; must equal DEMO_USER_PASSWORD (blank = the pages say "see the README") |
 | SESSION_SECRET, SESSION_COOKIE_NAME, SESSION_MAX_AGE_HOURS | Session cookies |
 | PUBLIC_BASE_URL | Public URL of the deployment |
 | GROQ_/GEMINI_/OPENROUTER_ API_KEY, BASE_URL | LLM providers (keys are read by name only) |
