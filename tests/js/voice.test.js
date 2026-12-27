@@ -35,9 +35,10 @@ els.composer.requestSubmit = () => { submitted.push(els.input.value); };
 const submitted = [];
 
 let rec;
+let sessions = 0;
 class FakeRecognition {
   constructor() { rec = this; this.started = false; }
-  start() { this.started = true; this.onstart(); }
+  start() { this.started = true; sessions += 1; this.onstart(); }
   stop() { this.started = false; this.onend(); }
 }
 const results = (...phrases) => ({ results: phrases.map((t) => Object.assign([{ transcript: t }], { isFinal: false })) });
@@ -76,3 +77,27 @@ rec.onresult(results("yes"));
 els.mic.fire("click");
 assert.strictEqual(rec.started, false);
 console.log("voice ok");
+
+// Chrome ends a session BY ITSELF after a phrase (no tap, no silence): we must reopen it and keep
+// the words, not send "coach" after one word.
+submitted.length = 0; els.input.value = "";
+els.mic.fire("click");
+const before = sessions;
+rec.onresult(results("place"));
+rec.started = false; rec.onend(); // the browser's own end-of-session
+assert.strictEqual(sessions, before + 1, "a browser-ended session is reopened");
+assert.strictEqual(rec.started, true);
+assert.deepStrictEqual(submitted, [], "nothing is sent while the user may still be speaking");
+rec.onresult(results("the order"));
+assert.strictEqual(els.input.value, "place the order", "words from both sessions are joined");
+advance(2001);
+advance(1300);
+assert.deepStrictEqual(submitted, ["place the order"]);
+
+// A real error (blocked mic) must NOT loop.
+submitted.length = 0; els.input.value = "";
+els.mic.fire("click");
+const n = sessions;
+rec.onerror({ error: "not-allowed" }); rec.started = false; rec.onend();
+assert.strictEqual(sessions, n, "no restart after a real error");
+console.log("voice ok (restart)");

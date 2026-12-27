@@ -20,6 +20,8 @@
   // end-of-speech detection (continuous = false) cuts off at the first short pause, often
   // after 1-2 words, so we listen continuously and decide the end of the sentence ourselves.
   const SILENCE_MS = 2000;
+  const FIRST_WORD_MS = 6000; // patience before the first word after tapping the mic
+  const MAX_RESTARTS = 20; // safety net: sessions that end with no words in a row
   const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   const canSpeak = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
 
@@ -44,6 +46,10 @@
     let timer = null;
     let silenceTimer = null;
     let listening = false;
+    let wanted = false; // true from the mic tap until WE decide the sentence is finished
+    let base = ""; // text kept from earlier recogniser sessions of the same tap
+    let heard = ""; // base + what the current session has heard
+    let restarts = 0;
 
     const stopCountdown = () => { if (timer) { clearTimeout(timer); timer = null; } };
 
@@ -61,34 +67,57 @@
     input.addEventListener("input", () => { if (timer) { stopCountdown(); say(""); } });
     status.addEventListener("click", () => { if (timer) { stopCountdown(); say("Edit, then press Send"); input.focus(); } });
 
-    function stopListening() {
+    function clearSilenceTimer() {
       if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
+    }
+
+    // The user is done (tap, silence or send): no more restarts, end the current session.
+    function stopListening() {
+      wanted = false;
+      clearSilenceTimer();
       if (rec && listening) rec.stop();
     }
 
     // Every heard word restarts this timer; only real silence ends the recording.
-    function armSilenceTimer() {
-      if (silenceTimer) clearTimeout(silenceTimer);
-      silenceTimer = setTimeout(stopListening, SILENCE_MS);
+    // Before the first word we are more patient (the user may need a moment to start).
+    function armSilenceTimer(ms) {
+      clearSilenceTimer();
+      silenceTimer = setTimeout(stopListening, ms);
     }
 
-    function start() {
-      window.speechSynthesis && window.speechSynthesis.cancel(); // never listen to ourselves
-      stopCountdown();
+    function finish() {
+      micBtn.classList.remove("listening");
+      micBtn.setAttribute("aria-pressed", "false");
+      if (heard.trim()) {
+        input.value = heard.trim();
+        startCountdown();
+      } else if (status.textContent === "Listening…") say("");
+    }
+
+    // One recogniser session. Chrome may end a session by itself after a phrase even in
+    // continuous mode; while `wanted` is still true we simply open the next session and keep
+    // the text so far, so a pause never cuts the sentence.
+    function begin() {
       rec = new Recognition();
       rec.lang = langSel.value;
       rec.interimResults = true;
       rec.continuous = true;
-      let heard = ""; // everything heard in this recording, final and interim
-      rec.onstart = () => { listening = true; micBtn.classList.add("listening"); micBtn.setAttribute("aria-pressed", "true"); say("Listening…"); armSilenceTimer(); };
+      rec.onstart = () => {
+        listening = true;
+        micBtn.classList.add("listening");
+        micBtn.setAttribute("aria-pressed", "true");
+        say("Listening…");
+        armSilenceTimer(heard ? SILENCE_MS : FIRST_WORD_MS);
+      };
       rec.onresult = (e) => {
-        // Rebuild the whole text from ALL results each time: in continuous mode the browser
-        // keeps every phrase in e.results, and re-reading them all cannot duplicate words.
+        // Rebuild this session's text from ALL its results each time: re-reading them all
+        // cannot duplicate or drop words.
         let text = "";
         for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript + " ";
-        heard = text.trim();
+        heard = (base + " " + text).trim();
         input.value = heard;
-        armSilenceTimer();
+        restarts = 0; // it is working: forgive earlier quick restarts
+        armSilenceTimer(SILENCE_MS);
       };
       rec.onerror = (e) => {
         const messages = {
@@ -98,20 +127,33 @@
           "audio-capture": "No microphone found. You can type instead.",
           "network": "Speech recognition needs an internet connection.",
         };
+        if (e.error === "aborted") return;
         say(messages[e.error] || "Voice input stopped. You can type instead.");
+        wanted = false; // a real error: never loop on it
         heard = "";
       };
       rec.onend = () => {
-        if (silenceTimer) { clearTimeout(silenceTimer); silenceTimer = null; }
         listening = false;
-        micBtn.classList.remove("listening");
-        micBtn.setAttribute("aria-pressed", "false");
-        if (heard.trim()) {
-          input.value = heard.trim();
-          startCountdown();
-        } else if (status.textContent === "Listening…") say("");
+        if (wanted && restarts < MAX_RESTARTS) {
+          restarts += 1;
+          base = heard;
+          try { begin(); return; } catch (e) { /* fall through and finish */ }
+        }
+        wanted = false;
+        clearSilenceTimer();
+        finish();
       };
-      try { rec.start(); } catch (e) { say("Voice input could not start. Try again."); }
+      try { rec.start(); } catch (e) { wanted = false; say("Voice input could not start. Try again."); }
+    }
+
+    function start() {
+      window.speechSynthesis && window.speechSynthesis.cancel(); // never listen to ourselves
+      stopCountdown();
+      wanted = true;
+      base = "";
+      heard = "";
+      restarts = 0;
+      begin();
     }
 
     micBtn.addEventListener("click", () => (listening ? stopListening() : start()));
